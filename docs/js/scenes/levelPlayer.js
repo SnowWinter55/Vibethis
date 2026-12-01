@@ -1,0 +1,372 @@
+/* ============================================================
+   Scene 1 — LevelPlayer: map chiến đấu, thắng khi phá hủy
+   căn cứ địch; thua khi căn cứ mình hoặc xe mình bị phá.
+   ============================================================ */
+(function () {
+  'use strict';
+  const TS = window.TS;
+
+  const WORLD_W = 2200;
+  const WORLD_H = 1300;
+
+  function fmtTime(t) {
+    const m = Math.floor(t / 60);
+    const s = Math.floor(t % 60);
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }
+
+  TS.LevelPlayerScene = class LevelPlayerScene extends TS.Scene {
+    constructor(game, name) {
+      super(game, name);
+      this.worldW = WORLD_W;
+      this.worldH = WORLD_H;
+      this.cam = { x: 0, y: 0 };
+      this.state = 'playing'; // 'playing' | 'won' | 'lost'
+      this.paused = false;
+      this.kills = 0;
+      this._lastPlayerHp = null;
+    }
+
+    mount(container) {
+      super.mount(container);
+
+      // ——— world ———
+      this.world = document.createElement('div');
+      this.world.className = 'world';
+      const surface = document.createElement('div');
+      surface.className = 'world-surface';
+      surface.style.width = WORLD_W + 'px';
+      surface.style.height = WORLD_H + 'px';
+      this.world.appendChild(surface);
+      this.root.appendChild(this.world);
+
+      this._buildLevel();
+      this._buildHud();
+      this._updateCamera(0, true);
+    }
+
+    /* ==================================================
+       Dựng map
+       ================================================== */
+    _buildLevel() {
+      // ——— căn cứ ———
+      this.playerBase = this.addEntity(new TS.PlayerBase(this, 210, WORLD_H / 2));
+      this.enemyBase = this.addEntity(new TS.EnemyBase(this, WORLD_W - 210, WORLD_H / 2));
+
+      // ——— xe người chơi: NoviceTank (3 turret, đổi giữa trận) ———
+      this.player = this.addEntity(new TS.NoviceTank(this, 430, WORLD_H / 2, { hullAngle: 0 }));
+
+      // ——— xe địch ———
+      this.enemies = [
+        this.addEntity(new TS.EnemyTank(this, 1620, 360, {
+          mode: 'guard', anchor: { x: 1620, y: 360 }, preferredDist: 300,
+        })),
+        this.addEntity(new TS.EnemyTank(this, 1620, 940, {
+          mode: 'guard', anchor: { x: 1620, y: 940 }, preferredDist: 300,
+        })),
+        this.addEntity(new TS.EnemyTank(this, 1380, WORLD_H / 2, {
+          mode: 'push', anchor: { x: 1380, y: WORLD_H / 2 }, preferredDist: 480, aggroRange: 560,
+        })),
+      ];
+
+      // ——— tường chắn ———
+      const walls = [
+        [1100, 360, 40, 240],
+        [1100, 940, 40, 240],
+        [700, 430, 200, 40],
+        [700, 870, 200, 40],
+        [1700, 430, 200, 40],
+        [1700, 870, 200, 40],
+        [950, 530, 60, 60],
+        [950, 770, 60, 60],
+      ];
+      for (const [x, y, w, h] of walls) this.addEntity(new TS.Wall(this, x, y, w, h));
+    }
+
+    solidRects() {
+      const out = [];
+      for (const e of this.entities) {
+        if (e instanceof TS.Wall) out.push(e.rect);
+        else if (e.isBase && !e.dead) out.push(e.rect);
+      }
+      return out;
+    }
+
+    /* ==================================================
+       HUD
+       ================================================== */
+    _buildHud() {
+      const hud = document.createElement('div');
+      hud.className = 'hud';
+
+      // panel trái: xe + căn cứ mình
+      const left = document.createElement('div');
+      left.className = 'hud-top-left';
+      left.innerHTML = `
+        <div class="hud-box">
+          <div class="hud-label">Xe của bạn — Novice Tank</div>
+          <div class="bar"><div class="fill hp-player"></div></div>
+          <div class="hud-value" data-role="hp-player-text"></div>
+        </div>
+        <div class="hud-box">
+          <div class="hud-label">Căn cứ của bạn</div>
+          <div class="bar"><div class="fill hp-player-base"></div></div>
+          <div class="hud-value" data-role="hp-base-text"></div>
+        </div>`;
+      hud.appendChild(left);
+
+      // panel phải: căn cứ địch
+      const right = document.createElement('div');
+      right.className = 'hud-top-right';
+      right.innerHTML = `
+        <div class="hud-box">
+          <div class="hud-label">Căn cứ địch — MỤC TIÊU CHÍNH</div>
+          <div class="bar"><div class="fill hp-enemy-base"></div></div>
+          <div class="hud-value" data-role="hp-enemy-text"></div>
+        </div>`;
+      hud.appendChild(right);
+
+      // scene tag
+      const tag = document.createElement('div');
+      tag.className = 'scene-tag';
+      tag.textContent = 'SCENE 1 · LEVEL PLAYER — PHÁ HỦY CĂN CỨ ĐỊCH ĐỂ THẮNG';
+      hud.appendChild(tag);
+
+      // ô chọn turret (arsenal của NoviceTank)
+      const twrap = document.createElement('div');
+      twrap.className = 'turrets';
+      this.turretSlots = this.player.turrets.map((t, i) => {
+        const slot = document.createElement('div');
+        slot.className = 'turret-slot';
+        slot.innerHTML = `
+          <div class="slot-head"><span class="key">${i + 1}</span><span class="tname">${t.spec.short}</span></div>
+          <div class="tdesc">${t.spec.desc}</div>
+          <div class="cd"></div>`;
+        slot.addEventListener('mousedown', (e) => e.stopPropagation()); // click đổi pháo không bắn
+        slot.addEventListener('click', () => this.player.selectTurret(i));
+        twrap.appendChild(slot);
+        return { el: slot, cd: slot.querySelector('.cd') };
+      });
+      hud.appendChild(twrap);
+
+      // hints
+      const hints = document.createElement('div');
+      hints.className = 'hints';
+      hints.innerHTML = `
+        <kbd>W A S D</kbd> lái xe &nbsp;·&nbsp; <kbd>Chuột</kbd> ngắm &nbsp;·&nbsp; <kbd>Click / Space</kbd> bắn<br>
+        <kbd>1 2 3</kbd> / <kbd>Q E</kbd> / lăn chuột — đổi pháo &nbsp;·&nbsp; <kbd>P</kbd> tạm dừng`;
+      hud.appendChild(hints);
+
+      // mũi tên chỉ căn cứ địch khi ra khỏi màn hình
+      this.arrowEl = document.createElement('div');
+      this.arrowEl.className = 'obj-arrow';
+      this.arrowEl.innerHTML = '<div class="ring"></div><div class="tri"></div>';
+      hud.appendChild(this.arrowEl);
+
+      // vignette trúng đạn
+      this.vignetteEl = document.createElement('div');
+      this.vignetteEl.className = 'vignette';
+      hud.appendChild(this.vignetteEl);
+
+      // overlay pause / kết thúc
+      this.overlay = document.createElement('div');
+      this.overlay.className = 'overlay hidden';
+      hud.appendChild(this.overlay);
+
+      this.ui = {
+        hpPlayerFill: left.querySelector('.hp-player'),
+        hpPlayerText: left.querySelector('[data-role="hp-player-text"]'),
+        hpBaseFill: left.querySelector('.hp-player-base'),
+        hpBaseText: left.querySelector('[data-role="hp-base-text"]'),
+        hpEnemyFill: right.querySelector('.hp-enemy-base'),
+        hpEnemyText: right.querySelector('[data-role="hp-enemy-text"]'),
+      };
+
+      this.root.appendChild(hud);
+      this.hud = hud;
+    }
+
+    _setText(el, s) {
+      if (el._t !== s) { el._t = s; el.textContent = s; }
+    }
+
+    /* ==================================================
+       Vòng update mỗi frame
+       ================================================== */
+    update(dt) {
+      if (this.game.input.pressed('KeyP') && this.state === 'playing') this._togglePause();
+      if (this.paused || this.state !== 'playing') return;
+
+      // input người chơi trước, rồi mới update entity (đạn, AI, va chạm)
+      this.player.handleInput(this.game.input, this._mouseWorld(), dt);
+      super.update(dt);
+      this._separateTanks();
+      this._updateCamera(dt);
+      this._updateHud();
+      this._checkEnd();
+    }
+
+    _mouseWorld() {
+      return { x: this.game.input.mouse.x + this.cam.x, y: this.game.input.mouse.y + this.cam.y };
+    }
+
+    _separateTanks() {
+      const tanks = this.entities.filter((e) => e instanceof TS.Tank && !e.dead);
+      for (let i = 0; i < tanks.length; i++) {
+        for (let j = i + 1; j < tanks.length; j++) {
+          const a = tanks[i], b = tanks[j];
+          const dx = b.x - a.x, dy = b.y - a.y;
+          const d = Math.hypot(dx, dy) || 0.01;
+          const min = a.radius + b.radius;
+          if (d < min) {
+            const push = (min - d) / 2;
+            const nx = dx / d, ny = dy / d;
+            a.x -= nx * push; a.y -= ny * push;
+            b.x += nx * push; b.y += ny * push;
+          }
+        }
+      }
+    }
+
+    _updateCamera(dt, snap) {
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const tx = TS.clamp(this.player.x - vw / 2, 0, Math.max(0, WORLD_W - vw));
+      const ty = TS.clamp(this.player.y - vh / 2, 0, Math.max(0, WORLD_H - vh));
+      if (snap) { this.cam.x = tx; this.cam.y = ty; }
+      else {
+        this.cam.x += (tx - this.cam.x) * Math.min(1, dt * 6);
+        this.cam.y += (ty - this.cam.y) * Math.min(1, dt * 6);
+      }
+      this.world.style.transform = `translate3d(${-Math.round(this.cam.x)}px,${-Math.round(this.cam.y)}px,0)`;
+    }
+
+    _updateHud() {
+      const p = this.player, pb = this.playerBase, eb = this.enemyBase, ui = this.ui;
+
+      ui.hpPlayerFill.style.width = (p.hp / p.maxHp * 100).toFixed(1) + '%';
+      this._setText(ui.hpPlayerText, `HP xe: ${Math.ceil(p.hp)} / ${p.maxHp}`);
+      ui.hpBaseFill.style.width = (pb.hp / pb.maxHp * 100).toFixed(1) + '%';
+      this._setText(ui.hpBaseText, `HP căn cứ: ${Math.ceil(pb.hp)} / ${pb.maxHp}`);
+      ui.hpEnemyFill.style.width = (eb.hp / eb.maxHp * 100).toFixed(1) + '%';
+      this._setText(ui.hpEnemyText, `HP căn cứ địch: ${Math.ceil(eb.hp)} / ${eb.maxHp}`);
+
+      // turret slots: active + cooldown
+      this.turretSlots.forEach((slot, i) => {
+        const t = p.turrets[i];
+        slot.el.classList.toggle('active', i === p.activeTurret);
+        slot.cd.style.height = t.ready ? '0%' : (t.cd / t.spec.cooldown * 100).toFixed(0) + '%';
+      });
+
+      // nháy viền khi xe trúng đạn
+      if (this._lastPlayerHp == null) this._lastPlayerHp = p.hp;
+      if (p.hp < this._lastPlayerHp) {
+        const v = this.vignetteEl;
+        v.classList.remove('hurt');
+        void v.offsetWidth;
+        v.classList.add('hurt');
+      }
+      this._lastPlayerHp = p.hp;
+
+      this._updateArrow();
+    }
+
+    _updateArrow() {
+      const b = this.enemyBase;
+      if (!b || b.dead) { this.arrowEl.style.opacity = '0'; return; }
+      const sx = b.x - this.cam.x, sy = b.y - this.cam.y;
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const onScreen = sx > 40 && sx < vw - 40 && sy > 40 && sy < vh - 40;
+      if (onScreen) { this.arrowEl.style.opacity = '0'; return; }
+      const cx = vw / 2, cy = vh / 2;
+      const dx = sx - cx, dy = sy - cy;
+      const k = Math.min((vw / 2 - 46) / Math.abs(dx || 0.001), (vh / 2 - 46) / Math.abs(dy || 0.001));
+      const px = cx + dx * k, py = cy + dy * k;
+      const ang = Math.atan2(dy, dx);
+      this.arrowEl.style.opacity = '1';
+      this.arrowEl.style.left = px + 'px';
+      this.arrowEl.style.top = py + 'px';
+      this.arrowEl.style.transform = `rotate(${ang}rad)`;
+    }
+
+    /* ==================================================
+       Sự kiện từ entity
+       ================================================== */
+    onTankDestroyed(tank) {
+      if (tank.team === 'enemy') this.kills++;
+    }
+
+    onBaseDestroyed(base) {
+      if (base.team === 'enemy') this._end(true);
+      else this._end(false);
+    }
+
+    _checkEnd() {
+      if (this.state !== 'playing') return;
+      if (this.enemyBase.dead) this._end(true);
+      else if (this.playerBase.dead || this.player.dead) this._end(false);
+    }
+
+    _end(win) {
+      if (this.state !== 'playing') return;
+      this.state = win ? 'won' : 'lost';
+      this._showOverlay({
+        cls: win ? 'win' : 'lose',
+        title: win ? 'CHIẾN THẮNG!' : 'THẤT BẠI',
+        body: `
+          <div class="stat-line">Thời gian: <b>${fmtTime(this.time)}</b></div>
+          <div class="stat-line">Xe địch đã hạ: <b>${this.kills} / ${this.enemies.length}</b></div>
+          <div class="stat-line">${win
+            ? 'Căn cứ địch đã bị san phẳng.'
+            : (this.playerBase.dead ? 'Căn cứ của bạn đã bị phá hủy.' : 'Xe của bạn đã bị phá hủy.')}</div>`,
+        buttons: [
+          { label: 'Chơi lại', primary: true, onClick: () => this.game.sm.switchTo('levelPlayer') },
+          { label: 'Sang Scene 2 (stub)', onClick: () => this.game.sm.switchTo('stub2') },
+        ],
+      });
+    }
+
+    _togglePause() {
+      if (this.paused) {
+        this.paused = false;
+        this._hideOverlay();
+        return;
+      }
+      this.paused = true;
+      this._showOverlay({
+        cls: '',
+        title: 'TẠM DỪNG',
+        body: 'Nhấn <b>P</b> hoặc nút bên dưới để tiếp tục.',
+        buttons: [{ label: 'Tiếp tục', primary: true, onClick: () => this._togglePause() }],
+      });
+    }
+
+    _showOverlay({ cls = '', title, body = '', buttons = [] }) {
+      this.overlay.className = 'overlay ' + cls;
+      const card = document.createElement('div');
+      card.className = 'card';
+      const h = document.createElement('h1');
+      h.textContent = title;
+      card.appendChild(h);
+      const b = document.createElement('div');
+      b.className = 'overlay-body';
+      b.innerHTML = body;
+      card.appendChild(b);
+      const row = document.createElement('div');
+      row.className = 'btn-row';
+      for (const def of buttons) {
+        const btn = document.createElement('button');
+        btn.className = 'btn' + (def.primary ? ' primary' : '');
+        btn.textContent = def.label;
+        btn.addEventListener('click', () => { btn.blur(); def.onClick(); });
+        row.appendChild(btn);
+      }
+      card.appendChild(row);
+      this.overlay.innerHTML = '';
+      this.overlay.appendChild(card);
+    }
+
+    _hideOverlay() { this.overlay.classList.add('hidden'); }
+
+    onResize() { this._updateCamera(0, true); }
+  };
+})();
