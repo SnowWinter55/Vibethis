@@ -69,7 +69,7 @@ Entity (div anchor 0x0, transform: translate3d)
 
 | Phím | Chức năng |
 |---|---|
-| `W A S D` / mũi tên | lái xe (W/S tiến–lùi, A/D quay hull) |
+| `W A S D` / mũi tên | di chuyển (W lên, S xuống, A trái, D phải — hull tự xoay theo hướng chạy) |
 | Chuột | ngắm (turret bám con trỏ) |
 | `Click` / `Space` | bắn |
 | `1 2 3` | chọn nhanh turret |

@@ -1,7 +1,8 @@
 /* ============================================================
    PlayerTank + NoviceTank.
-   - PlayerTank: điều khiển bằng WASD + chuột (lái kiểu tank:
-     W/S tiến-lùi, A/D quay hull, turret bám con trỏ chuột).
+   - PlayerTank: điều khiển bằng WASD + chuột (W lên, S xuống,
+     A trái, D phải; hull tự xoay theo hướng di chuyển,
+     turret bám con trỏ chuột).
    - NoviceTank: tank khởi đầu, miễn phí, không chuyên — mang
      NHIỀU turret trong arsenal, đổi giữa trận bằng 1/2/3,
      Q/E hoặc lăn chuột.
@@ -22,13 +23,29 @@
 
     handleInput(input, mouseWorld, dt) {
       if (this.dead) return;
-      const throttle =
-        (input.isDown('KeyW', 'ArrowUp') ? 1 : 0) +
-        (input.isDown('KeyS', 'ArrowDown') ? -1 : 0);
-      const turn =
-        (input.isDown('KeyD', 'ArrowRight') ? 1 : 0) +
-        (input.isDown('KeyA', 'ArrowLeft') ? -1 : 0);
-      this.drive(throttle, turn, dt);
+      // chuẩn topdown: W lên, S xuống, A trái, D phải (kết hợp được chéo)
+      const dx =
+        (input.isDown('KeyD', 'ArrowRight') ? 1 : 0) -
+        (input.isDown('KeyA', 'ArrowLeft') ? 1 : 0);
+      const dy =
+        (input.isDown('KeyS', 'ArrowDown') ? 1 : 0) -
+        (input.isDown('KeyW', 'ArrowUp') ? 1 : 0);
+
+      if (dx !== 0 || dy !== 0) {
+        // chuẩn hóa vector chéo để đi chéo không nhanh hơn đi thẳng
+        const len = Math.hypot(dx, dy);
+        const vx = dx / len, vy = dy / len;
+        this.x += vx * this.moveSpeed * dt;
+        this.y += vy * this.moveSpeed * dt;
+        this.el.classList.add('moving');
+        // hull xoay mượt về hướng đang di chuyển
+        const want = Math.atan2(vy, vx);
+        const diff = TS.angleDiff(want, this.hullAngle);
+        this.hullAngle += TS.clamp(diff, -this.turnSpeed * dt, this.turnSpeed * dt);
+      } else {
+        this.el.classList.remove('moving');
+      }
+
       this.turret.aimAt(mouseWorld.x, mouseWorld.y);
       if (input.mouseDown || input.isDown('Space')) this.turret.tryFire();
     }
