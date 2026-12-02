@@ -70,7 +70,7 @@ Entity (div anchor 0x0, transform: translate3d)
 
 | Tên | Trạng thái | Nội dung |
 |---|---|---|
-| `menu` | ✅ đầy đủ | MAIN MENU: tên người chơi, wallet, chọn tank (stub các tank sau), chọn level, nhận thưởng sự kiện hiếm (chốt 7 ngày) |
+| `menu` | ✅ đầy đủ | MAIN MENU v2: content quanh mép (PFP+Lv/exp+UUID top-left, Inventory 3/8 chiều cao bên trái, group navigate BATTLE/DEVELOP, explore tags bên phải), tank art giữa (decor), modals: chọn level / tank manager / inventory / hồ sơ |
 | `research` | ✅ phần lõi | RESEARCH TREE: root `Novice Player` (1/1) — nhánh turret bên phải (3 node tăng trần gold-upgrade mỗi turret), characteristic phía trên (USustain thật: UHP/UShielding; UPierce/UCrit + distributor: stub) |
 | `levelPlayer` | ✅ đầy đủ | Level 1 có 3 stage: mỗi stage rebuild map + xe địch mới + base mới (450/550/700 HP); phá base → sang stage kế (giữ nguyên xe mình); hết stage → thưởng alloy/materials/upgrade points/blueprint |
 | `stub2..4` | stub | chờ định hướng |
@@ -82,11 +82,13 @@ Entity (div anchor 0x0, transform: translate3d)
 - **Materials**: +2 mỗi stage (nguồn stub).
 - **Upgrade point**: thùng gỗ rơi ~12%, căn cứ địch vỡ chắc chắn rơi 2;
   trong trận 1 điểm = nâng 1 upgrade turret **miễn phí** 1 lần.
-- **Verdict token** (hiếm): sự kiện 7 ngày đăng nhập (nút ở menu, boss để sau);
-  nâng bất kỳ node research mà không cần alloy + materials.
-- **Turret blueprint** common/uncommon/rare (70/25/5): về kho — chưa có
-  công dụng (stub).
-- Research node nâng bằng `alloy + materials` hoặc `1 verdict token`.
+- **Verdict token** (hiếm): sự kiện 7 ngày đăng nhập (tag bên phải menu);
+  nâng bất kỳ node research mà không cần alloy + blueprint.
+- **Turret blueprint** common/uncommon/rare (70/25/5): rơi khi thắng level —
+  là requirement của node research (ưu tiên tiêu common → uncommon → rare).
+- Research node nâng bằng `metal alloy + turret blueprint` hoặc `1 verdict token`.
+- **Daily**: mỗi ngày random 1 level nhận ×2 alloy (tag EXPLORE) + 1 quest
+  (hạ xe / gây dmg theo turret — track từ trận thắng, claim ngay trên tag).
 
 ## Nâng cấp turret trong trận (shop → tab Turret)
 

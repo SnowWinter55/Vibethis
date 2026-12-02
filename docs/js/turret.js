@@ -173,6 +173,7 @@
           explosiveChance: st.explosiveChance,
           explosivePct: st.explosivePct,
           homing: s.homing,
+          turretId: s.id, // để track quest/battle stats theo turret
         });
         t.scene.addEntity(b);
       }

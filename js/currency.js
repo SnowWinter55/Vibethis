@@ -27,9 +27,40 @@
     research: {},
     lastEventClaim: 0,
     unlockedLevels: ['level1'],
+    // hồ sơ người chơi
+    uuid: '',
+    playerLvl: 1,
+    exp: 0,
+    // buff tiền tệ hôm nay (1 level random nhận ×2 alloy khi thắng)
+    dailyBuff: null, // { date: '2026-01-02', levelId: 'level1' }
+    // quest hôm nay (random theo ngày, tiến độ từ battle stats)
+    quest: null, // { date, id, progress, claimed }
+    // tổng battle stats theo ngày hiện tại
+    dayStats: null, // { date, dmg: {turretId: n}, kills: {turretId: n} }
   };
 
   const WEEK = 7 * 24 * 3600 * 1000;
+
+  function todayStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  // hash chuỗi ngày → số (random deterministic theo ngày)
+  function hashStr(s) {
+    let h = 0;
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return h;
+  }
+
+  // danh sách quest hôm nay (thêm dần sau)
+  TS.QUESTS = [
+    { id: 'q_kill_cannon', desc: 'Hạ 4 xe bằng Pháo chuẩn', stat: 'kills', turret: 'cannon', target: 4, alloy: 45 },
+    { id: 'q_dmg_buck', desc: 'Gây 2500 sát thương bằng Buckshot', stat: 'dmg', turret: 'buckshot', target: 2500, alloy: 45 },
+    { id: 'q_kill_mg', desc: 'Hạ 3 xe bằng Liên thanh', stat: 'kills', turret: 'autocannon', target: 3, alloy: 45 },
+    { id: 'q_dmg_cannon', desc: 'Gây 2000 sát thương bằng Pháo chuẩn', stat: 'dmg', turret: 'cannon', target: 2000, alloy: 45 },
+    { id: 'q_kill_any', desc: 'Hạ 6 xe địch (bất kỳ turret)', stat: 'kills', turret: '_any', target: 6, alloy: 35 },
+  ];
 
   TS.Profile = {
     KEY: 'ts_profile_v2',
@@ -43,7 +74,104 @@
       this.data.research = (d && d.research) || {};
       this.data.unlockedLevels = (d && d.unlockedLevels) || ['level1'];
       if (!this.data.name) this.data.name = 'Người chơi mới';
+      // UUID 6 ký tự hex — sinh 1 lần
+      if (!this.data.uuid) {
+        this.data.uuid = '';
+        for (let i = 0; i < 6; i++) this.data.uuid += '0123456789ABCDEF'[Math.floor(Math.random() * 16)];
+        this.save();
+      }
+      this.ensureDaily();
       return this.data;
+    },
+
+    // ——— daily: buff ×2 alloy cho 1 level + quest theo ngày ———
+    ensureDaily() {
+      const today = todayStr();
+      if (!this.data.dailyBuff || this.data.dailyBuff.date !== today) {
+        const pool = (this.data.unlockedLevels || ['level1']).slice();
+        const pick = pool[hashStr(today + 'buff') % pool.length];
+        this.data.dailyBuff = { date: today, levelId: pick };
+        this.save();
+      }
+      if (!this.data.quest || this.data.quest.date !== today) {
+        const q = TS.QUESTS[hashStr(today + 'quest') % TS.QUESTS.length];
+        this.data.quest = { date: today, id: q.id, progress: 0, claimed: false };
+        this.save();
+      }
+      if (!this.data.dayStats || this.data.dayStats.date !== today) {
+        this.data.dayStats = { date: today, dmg: {}, kills: {} };
+        this.save();
+      }
+      return this.data;
+    },
+
+    questDef() {
+      return TS.QUESTS.find((q) => q.id === (this.data.quest && this.data.quest.id)) || null;
+    },
+
+    // cộng battle stats (dmg/kills theo turretId) vào stats ngày + quest progress
+    addBattleStats(stats) {
+      this.ensureDaily();
+      const ds = this.data.dayStats;
+      for (const t in stats.dmg || {}) ds.dmg[t] = (ds.dmg[t] || 0) + stats.dmg[t];
+      for (const t in stats.kills || {}) ds.kills[t] = (ds.kills[t] || 0) + stats.kills[t];
+      const q = this.questDef();
+      if (q && this.data.quest && !this.data.quest.claimed) {
+        let v;
+        if (q.stat === 'kills') {
+          v = q.turret === '_any'
+            ? Object.values(ds.kills).reduce((a, b) => a + b, 0)
+            : (ds.kills[q.turret] || 0);
+        } else {
+          v = q.turret === '_any'
+            ? Object.values(ds.dmg).reduce((a, b) => a + b, 0)
+            : (ds.dmg[q.turret] || 0);
+          v = Math.floor(v);
+        }
+        this.data.quest.progress = Math.min(q.target, v);
+      }
+      this.save();
+    },
+
+    claimQuest() {
+      const q = this.questDef();
+      if (!q || !this.data.quest || this.data.quest.claimed) return false;
+      if (this.data.quest.progress < q.target) return false;
+      this.data.quest.claimed = true;
+      this.data.alloy += q.alloy;
+      this.save();
+      return true;
+    },
+
+    // ——— exp / level ———
+    expNeeded() { return 120 * this.data.playerLvl; },
+    addExp(n) {
+      this.data.exp += n;
+      let ups = 0;
+      while (this.data.exp >= this.expNeeded()) {
+        this.data.exp -= this.expNeeded();
+        this.data.playerLvl++;
+        ups++;
+      }
+      this.save();
+      return ups;
+    },
+
+    // ——— tiêu blueprint (ưu tiên common → uncommon → rare) ———
+    spendBlueprint(n) {
+      const bp = this.data.blueprints;
+      if (bp.common + bp.uncommon + bp.rare < n) return false;
+      let left = n;
+      const take = (k) => { const t = Math.min(bp[k], left); bp[k] -= t; left -= t; };
+      take('common'); take('uncommon'); take('rare');
+      this.save();
+      return true;
+    },
+
+    // đếm blueprint đang có (mọi hạng)
+    blueprintCount() {
+      const bp = this.data.blueprints;
+      return bp.common + bp.uncommon + bp.rare;
     },
 
     save() {

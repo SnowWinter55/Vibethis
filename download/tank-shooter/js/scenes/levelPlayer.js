@@ -76,6 +76,9 @@
       this.entities = [];
       this.player = null;
 
+      // thống kê trận (dmg/kills theo turret — dùng cho quest hôm nay)
+      this.battleStats = { dmg: {}, kills: {} };
+
       this._buildStage(0);
       this._buildTurretSlots(this.turretWrap);
       this._updateCamera(0, true);
@@ -441,12 +444,17 @@
     /* ==================================================
        Sự kiện từ entity
        ================================================== */
-    onTankDestroyed(tank) {
+    onTankDestroyed(tank, source) {
       if (tank.team === 'enemy') {
         this.kills++;
         // xe địch vỡ rơi 2 xu vàng quanh xác
         for (let i = 0; i < 2; i++) {
           this.spawnPickup(tank.x + TS.rand(-45, 45), tank.y + TS.rand(-45, 45), 'coin', 20);
+        }
+        // track kill theo turret (chỉ đếm xe người chơi hạ bằng đạn của mình)
+        this.battleStats.kills._any = (this.battleStats.kills._any || 0) + 1;
+        if (source && source.owner && source.owner.isPlayer && source.turretId) {
+          this.battleStats.kills[source.turretId] = (this.battleStats.kills[source.turretId] || 0) + 1;
         }
       }
     }
@@ -483,17 +491,26 @@
       if (win) {
         const rw = this.level.reward(this.kills);
         const bp = TS.rollBlueprint();
+        // buff hôm nay: level trùng dailyBuff → alloy ×2
+        const dbl = TS.Profile.data.dailyBuff &&
+          TS.Profile.data.dailyBuff.levelId === this.levelId;
+        const alloyGain = dbl ? rw.alloy * 2 : rw.alloy;
         TS.Profile.grant({
-          alloy: rw.alloy, materials: rw.materials,
+          alloy: alloyGain, materials: rw.materials,
           upgradePoints: rw.upgradePoints, blueprint: bp,
         });
+        // thống kê ngày + exp (level up có thể xảy ra)
+        TS.Profile.addBattleStats(this.battleStats);
+        const expGain = 80 * this.level.stageCount() + 10 * this.kills;
+        const lvlUps = TS.Profile.addExp(expGain);
         body = `
           <div class="stat-line">Thời gian: <b>${fmtTime(this.time)}</b></div>
           <div class="stat-line">Xe địch đã hạ: <b>${this.kills}</b></div>
-          <div class="reward-line">Metal alloy: <b>+${rw.alloy}</b></div>
+          <div class="reward-line">Metal alloy: <b>+${alloyGain}</b>${dbl ? ' <span class="dbl">×2 buff hôm nay!</span>' : ''}</div>
           <div class="reward-line">Materials: <b>+${rw.materials}</b> (stub)</div>
           <div class="reward-line">Upgrade points: <b>+${rw.upgradePoints}</b></div>
-          <div class="reward-line">Turret blueprint: <b>${bp}</b></div>`;
+          <div class="reward-line">Turret blueprint: <b>${bp}</b></div>
+          <div class="reward-line">EXP: <b>+${expGain}</b>${lvlUps ? ` <span class="dbl">LÊN CẤP ${TS.Profile.data.playerLvl}!</span>` : ''}</div>`;
       } else {
         body = `
           <div class="stat-line">Thời gian: <b>${fmtTime(this.time)}</b></div>

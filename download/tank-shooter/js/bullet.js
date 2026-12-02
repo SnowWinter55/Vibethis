@@ -49,6 +49,9 @@
       this.homingTurn = opts.homing ? 2.6 : 0;
       this.homingTarget = opts.homing ? scene.player : null;
 
+      // turret nào bắn ra viên này (track quest/battle stats)
+      this.turretId = opts.turretId || null;
+
       const dot = document.createElement('div');
       dot.className = 'b-dot' + (opts.crit ? ' crit' : '');
       this.el.appendChild(dot);
@@ -108,6 +111,11 @@
         if (e.dead || this.hitSet.has(e)) continue;
         if (Math.hypot(e.x - this.x, e.y - this.y) <= e.radius + this.radius) {
           e.takeDamage(this.damage, this);
+          // track sát thương theo turret (quest hôm nay, thống kê ngày)
+          if (this.turretId && this.owner.isPlayer && this.scene.battleStats) {
+            const bs = this.scene.battleStats;
+            bs.dmg[this.turretId] = (bs.dmg[this.turretId] || 0) + this.damage;
+          }
           // crit: gắn [Hỏa hoạn] / [Xuyên phá]
           if (this.fireDur && e.addStatus) {
             e.addStatus('fire', { stacks: 1, duration: this.fireDur, source: this.owner });
