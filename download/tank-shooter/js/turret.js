@@ -48,13 +48,21 @@
     tryFire() {
       if (!this.ready || this.tank.dead) return false;
       const s = this.spec, t = this.tank;
-      this.cd = s.cooldown;
+      const n = s.pellets || 1;
+
+      // tank người chơi có kho đạn: mỗi pellet tốn 1 viên, hết đạn thì không bắn
+      if (t.ammo != null) {
+        if (t.ammo < n) return false;
+        t.ammo -= n;
+      }
+
+      // buff "nổ nhanh" giảm cooldown
+      this.cd = s.cooldown * (t.buffs && t.buffs.rapid > 0 ? 0.55 : 1);
 
       // đầu nòng trong world coords
       const mx = t.x + Math.cos(this.angle) * s.barrelLen;
       const my = t.y + Math.sin(this.angle) * s.barrelLen;
 
-      const n = s.pellets || 1;
       for (let i = 0; i < n; i++) {
         // tán xạ: dàn đều các pellet; đơn phát: lệch ngẫu nhiên nhẹ
         const spread = n > 1

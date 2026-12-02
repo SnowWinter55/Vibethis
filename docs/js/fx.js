@@ -27,5 +27,19 @@
     spark(scene, x, y, scale = 1) {
       this._spawn(scene, x, y, 26 * scale, 'spark', 300);
     },
+
+    // dòng chữ nổi (VD: "+15 vàng") — tự hủy sau ~1s
+    floatText(scene, x, y, text, color) {
+      const root = document.createElement('div');
+      root.className = 'fx';
+      root.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`;
+      const t = document.createElement('div');
+      t.className = 'fx-text';
+      t.textContent = text;
+      if (color) t.style.color = color;
+      root.appendChild(t);
+      (scene.world || scene.root).appendChild(root);
+      setTimeout(() => root.remove(), 960);
+    },
   };
 })();

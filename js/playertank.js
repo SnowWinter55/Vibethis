@@ -19,6 +19,48 @@
         turnSpeed: 3.0,
       }, opts));
       this.isPlayer = true;
+
+      // tài nguyên + buff tạm thời
+      this.gold = 0;
+      this.ammo = 80;
+      this.ammoMax = 150;
+      this.buffs = { speed: 0, rapid: 0, shield: 0 }; // giây còn lại
+    }
+
+    // tốc độ thực có tính buff tăng tốc
+    get effSpeed() { return this.moveSpeed * (this.buffs.speed > 0 ? 1.6 : 1); }
+
+    update(dt) {
+      for (const k of ['speed', 'rapid', 'shield']) {
+        if (this.buffs[k] > 0) this.buffs[k] = Math.max(0, this.buffs[k] - dt);
+      }
+      super.update(dt);
+    }
+
+    takeDamage(amount, source) {
+      if (this.buffs.shield > 0) amount *= 0.45; // khiên giảm 55% damage
+      super.takeDamage(amount, source);
+    }
+
+    // nhặt pickup — trả về text để floatText hiển thị
+    collect(type, value) {
+      if (type === 'coin') {
+        this.gold += value;
+        return `+${value} vàng`;
+      }
+      if (type === 'ammo') {
+        this.ammo = Math.min(this.ammoMax, this.ammo + value);
+        return `+${value} đạn`;
+      }
+      if (type === 'repair') {
+        const healed = Math.min(this.maxHp - this.hp, value);
+        this.hp = Math.min(this.maxHp, this.hp + value);
+        this._syncHp();
+        return `+${Math.ceil(healed)} HP`;
+      }
+      // speed / rapid / shield: kéo dài thời gian buff
+      this.buffs[type] = TS.Pickup.defaults[type];
+      return { speed: 'Tăng tốc!', rapid: 'Nổ nhanh!', shield: 'Khiên bật!' }[type];
     }
 
     handleInput(input, mouseWorld, dt) {
@@ -35,8 +77,8 @@
         // chuẩn hóa vector chéo để đi chéo không nhanh hơn đi thẳng
         const len = Math.hypot(dx, dy);
         const vx = dx / len, vy = dy / len;
-        this.x += vx * this.moveSpeed * dt;
-        this.y += vy * this.moveSpeed * dt;
+        this.x += vx * this.effSpeed * dt;
+        this.y += vy * this.effSpeed * dt;
         this.el.classList.add('moving');
         // hull xoay mượt về hướng đang di chuyển
         const want = Math.atan2(vy, vx);

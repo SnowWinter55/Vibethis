@@ -53,22 +53,19 @@ body {
   box-shadow: 0 6px 14px rgba(0, 0, 0, .5), inset 0 0 0 2px rgba(0, 0, 0, .35);
 }
 
-/* hai dải xích hai bên thân */
-.tank .hull::before,
-.tank .hull::after {
+/* style sạch: bỏ xích/bánh xe — chỉ còn thân phẳng + 4 đinh tán góc */
+.tank .hull::before {
   content: "";
-  position: absolute;
-  top: 5%; width: 13%; height: 90%;
-  background: repeating-linear-gradient(180deg, #191d19 0 4px, #343a33 4px 8px);
-  border-radius: 3px;
+  position: absolute; inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(circle 2.5px at 7px 7px, rgba(255, 255, 255, .3) 0 1.6px, transparent 2.6px),
+    radial-gradient(circle 2.5px at calc(100% - 7px) 7px, rgba(255, 255, 255, .3) 0 1.6px, transparent 2.6px),
+    radial-gradient(circle 2.5px at 7px calc(100% - 7px), rgba(255, 255, 255, .3) 0 1.6px, transparent 2.6px),
+    radial-gradient(circle 2.5px at calc(100% - 7px) calc(100% - 7px), rgba(255, 255, 255, .3) 0 1.6px, transparent 2.6px);
 }
-.tank .hull::before { left: -7%; }
-.tank .hull::after  { right: -7%; }
 
-.tank.moving .hull::before,
-.tank.moving .hull::after { animation: tread .3s linear infinite; }
-
-@keyframes tread { from { background-position-y: 0; } to { background-position-y: 8px; } }
+.tank.moving .hull { filter: brightness(1.1) saturate(1.06); }
 
 /* tấm nắp trung tâm */
 .tank .hatch {
@@ -285,7 +282,8 @@ body {
 /* nháy trắng khi bị đánh */
 .entity.hit .hull,
 .entity.hit .structure,
-.entity.hit .block { animation: hitflash .2s ease-out; }
+.entity.hit .block,
+.entity.hit .body { animation: hitflash .2s ease-out; }
 
 @keyframes hitflash { 0% { filter: brightness(2.4); } 100% { filter: none; } }
 
@@ -315,6 +313,8 @@ body {
   color: #cfe0cc;
   font-variant-numeric: tabular-nums;
 }
+
+.hud-value.no-ammo { color: #ff8f7a; font-weight: 700; }
 
 .bar {
   height: 10px;
@@ -609,3 +609,148 @@ body {
 }
 
 .stub-nav { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+/* ---------- prop: đá (unbreakable) + thùng gỗ (breakable) ---------- */
+
+.prop { z-index: 15; }
+
+.prop .body {
+  position: absolute;
+  border-radius: 8px;
+}
+
+.prop.rock .body {
+  background: linear-gradient(145deg, #565d52 0%, #3a4138 55%, #2a2f28 100%);
+  border: 2px solid #191d17;
+  box-shadow:
+    0 10px 20px rgba(0, 0, 0, .55),
+    inset 0 2px 0 rgba(255, 255, 255, .12),
+    inset 0 -3px 0 rgba(0, 0, 0, .3);
+}
+
+.prop.rock .body::before {
+  content: "";
+  position: absolute; inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(circle 3px at 30% 25%, rgba(255, 255, 255, .14) 0 2px, transparent 3px),
+    radial-gradient(circle 2.5px at 70% 55%, rgba(255, 255, 255, .1) 0 1.8px, transparent 2.8px),
+    radial-gradient(circle 3px at 45% 75%, rgba(0, 0, 0, .25) 0 2px, transparent 3px);
+}
+
+.prop.crate .body {
+  background:
+    linear-gradient(45deg, transparent 46%, rgba(52, 34, 14, .9) 46% 54%, transparent 54%),
+    linear-gradient(-45deg, transparent 46%, rgba(52, 34, 14, .9) 46% 54%, transparent 54%),
+    linear-gradient(145deg, #a8743c 0%, #8a5c2e 55%, #6d4a24 100%);
+  border: 3px solid #4a3316;
+  box-shadow: 0 8px 16px rgba(0, 0, 0, .5), inset 0 2px 0 rgba(255, 255, 255, .18);
+}
+
+.prop.crate.damaged .body {
+  filter: brightness(.82) saturate(.85);
+  border-color: #33230e;
+}
+
+/* ---------- pickup: vàng / đạn / powerup ---------- */
+
+.pickup { z-index: 25; pointer-events: none; }
+
+.pickup .body {
+  position: absolute;
+  left: -11px; top: -11px;
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  box-shadow: 0 0 10px rgba(255, 215, 90, .55), 0 2px 6px rgba(0, 0, 0, .5);
+}
+
+.pickup .ring {
+  position: absolute;
+  left: -11px; top: -11px;
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, .3);
+  animation: pickup-ring 1.4s ease-out infinite;
+}
+
+@keyframes pickup-ring {
+  from { transform: scale(.8); opacity: .8; }
+  to   { transform: scale(1.8); opacity: 0; }
+}
+
+.pickup-coin .body {
+  background: radial-gradient(circle at 35% 30%, #ffe9a3, #ffcb3d 55%, #c78d1a 100%);
+  border: 2px solid #a97b16;
+  animation: coin-spin 1.6s ease-in-out infinite;
+}
+
+@keyframes coin-spin {
+  0%, 100% { transform: scaleX(1); }
+  50%      { transform: scaleX(.55); }
+}
+
+.pickup-ammo .body {
+  border-radius: 5px;
+  background:
+    repeating-linear-gradient(90deg, rgba(40, 30, 10, .95) 0 3px, transparent 3px 7px) 50% 50% / 12px 10px no-repeat,
+    linear-gradient(145deg, #d8a13c, #9c6d20);
+  border: 2px solid #6d4c14;
+  box-shadow: 0 0 10px rgba(216, 161, 60, .5), 0 2px 6px rgba(0, 0, 0, .5);
+}
+
+.pickup-speed .body, .pickup-rapid .body, .pickup-shield .body, .pickup-repair .body { border-radius: 6px; }
+
+.pickup .body::before {
+  content: "";
+  position: absolute; inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .55);
+}
+
+.pickup-speed .body {
+  background: radial-gradient(circle at 40% 35%, #b9f3ff, #29b6d8 60%, #147d97);
+  border: 2px solid #0f637a;
+}
+.pickup-speed .body::before { content: "»"; }
+
+.pickup-rapid .body {
+  background: radial-gradient(circle at 40% 35%, #ffd2a1, #ff8a2a 60%, #c95f0f);
+  border: 2px solid #9c4d0a;
+}
+.pickup-rapid .body::before { content: "≡"; }
+
+.pickup-shield .body {
+  background: radial-gradient(circle at 40% 35%, #bcd6ff, #3f7cd2 60%, #24518f);
+  border: 2px solid #1d3f70;
+}
+.pickup-shield .body::before { content: "◎"; }
+
+.pickup-repair .body {
+  background: radial-gradient(circle at 40% 35%, #d1ffc9, #4fae42 60%, #2f7a26);
+  border: 2px solid #235c1c;
+}
+.pickup-repair .body::before { content: "+"; }
+
+/* dòng chữ nổi khi nhặt đồ / ăn damage */
+
+.fx-text {
+  position: absolute; left: 0; top: 0;
+  transform: translate(-50%, -130%);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: #ffd76a;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .85);
+  animation: fx-rise .95s ease-out forwards;
+}
+
+@keyframes fx-rise {
+  from { opacity: 1; margin-top: 0; }
+  to   { opacity: 0; margin-top: -30px; }
+}

@@ -81,15 +81,34 @@
         [950, 770, 60, 60],
       ];
       for (const [x, y, w, h] of walls) this.addEntity(new TS.Wall(this, x, y, w, h));
+
+      // ——— props: đá (không phá được) + thùng gỗ (phá được, rơi loot) ———
+      const rocks = [
+        [800, 180], [1400, 180], [800, 1120], [1400, 1120], [1180, 300], [1180, 1000],
+      ];
+      for (const [x, y] of rocks) this.addEntity(new TS.UnbreakableProp(this, x, y, 62, 62));
+
+      const crates = [
+        [600, 500], [600, 800], [950, 650], [1250, 500], [1250, 800], [1450, 650], [1750, 650],
+      ];
+      for (const [x, y] of crates) this.addEntity(new TS.BreakableProp(this, x, y, 54, 54, { hp: 35 }));
     }
 
     solidRects() {
       const out = [];
       for (const e of this.entities) {
         if (e instanceof TS.Wall) out.push(e.rect);
+        else if (e instanceof TS.Prop && !e.dead) out.push(e.rect);
         else if (e.isBase && !e.dead) out.push(e.rect);
       }
       return out;
+    }
+
+    // rơi loot ra đất (gọi từ Prop.die / khi xe địch vỡ)
+    spawnPickup(x, y, type, value) {
+      const p = this.addEntity(new TS.Pickup(this, x, y, type, value || null));
+      TS.clampToScene(this, p);
+      return p;
     }
 
     /* ==================================================
@@ -112,6 +131,11 @@
           <div class="hud-label">Căn cứ của bạn</div>
           <div class="bar"><div class="fill hp-player-base"></div></div>
           <div class="hud-value" data-role="hp-base-text"></div>
+        </div>
+        <div class="hud-box">
+          <div class="hud-label">Tài nguyên</div>
+          <div class="hud-value" data-role="res-text"></div>
+          <div class="hud-value" data-role="buff-text"></div>
         </div>`;
       hud.appendChild(left);
 
@@ -178,6 +202,8 @@
         hpPlayerText: left.querySelector('[data-role="hp-player-text"]'),
         hpBaseFill: left.querySelector('.hp-player-base'),
         hpBaseText: left.querySelector('[data-role="hp-base-text"]'),
+        resText: left.querySelector('[data-role="res-text"]'),
+        buffText: left.querySelector('[data-role="buff-text"]'),
         hpEnemyFill: right.querySelector('.hp-enemy-base'),
         hpEnemyText: right.querySelector('[data-role="hp-enemy-text"]'),
       };
@@ -250,6 +276,17 @@
       ui.hpEnemyFill.style.width = (eb.hp / eb.maxHp * 100).toFixed(1) + '%';
       this._setText(ui.hpEnemyText, `HP căn cứ địch: ${Math.ceil(eb.hp)} / ${eb.maxHp}`);
 
+      // tài nguyên (vàng / đạn) + buff đang chạy
+      const ammoStr = p.ammo <= 0 ? 'HẾT ĐẠN!' : Math.ceil(p.ammo) + ' viên';
+      this._setText(ui.resText, `Vàng: ${p.gold} · Đạn: ${ammoStr}`);
+      ui.resText.classList.toggle('no-ammo', p.ammo <= 0);
+      const buffNames = { speed: 'Tăng tốc', rapid: 'Nổ nhanh', shield: 'Khiên' };
+      const buffParts = [];
+      for (const k of ['speed', 'rapid', 'shield']) {
+        if (p.buffs[k] > 0) buffParts.push(`${buffNames[k]} ${Math.ceil(p.buffs[k])}s`);
+      }
+      this._setText(ui.buffText, buffParts.length ? buffParts.join(' · ') : '—');
+
       // turret slots: active + cooldown
       this.turretSlots.forEach((slot, i) => {
         const t = p.turrets[i];
@@ -292,7 +329,13 @@
        Sự kiện từ entity
        ================================================== */
     onTankDestroyed(tank) {
-      if (tank.team === 'enemy') this.kills++;
+      if (tank.team === 'enemy') {
+        this.kills++;
+        // xe địch vỡ rơi 2 xu vàng quanh xác
+        for (let i = 0; i < 2; i++) {
+          this.spawnPickup(tank.x + TS.rand(-45, 45), tank.y + TS.rand(-45, 45), 'coin', 20);
+        }
+      }
     }
 
     onBaseDestroyed(base) {

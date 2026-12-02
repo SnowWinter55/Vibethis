@@ -58,11 +58,13 @@
         }
       }
 
-      // 2) chạm tường / căn cứ cùng team thì bỏ qua (bay qua đầu nhà mình)
+      // 2) chạm tường / prop / căn cứ — cùng team thì bỏ qua, khác team
+      //    thì vỡ; thùng gỗ (breakable prop) ăn damage theo viên đạn
       for (const r of this.scene.solidRects()) {
         if (r.ref && r.ref.team === this.team) continue;
         if (this.x > r.x - 2 && this.x < r.x + r.w + 2 &&
             this.y > r.y - 2 && this.y < r.y + r.h + 2) {
+          if (r.ref && r.ref.takeDamage) r.ref.takeDamage(this.damage, this);
           this.dead = true;
           TS.FX.spark(this.scene, this.x, this.y, 1);
           return;
