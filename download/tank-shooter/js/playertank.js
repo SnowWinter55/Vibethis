@@ -61,7 +61,8 @@
     // nhặt pickup trên đất
     collect(type, value) {
       if (type === 'coin') {
-        this.gold += value;
+        // research UGoldPickup: gold nhặt được giá trị hơn
+        this.gold += Math.round(value * (1 + 0.1 * TS.Profile.researchLvl('u.gold.pickup')));
         return `+${value} vàng`;
       }
       if (type === 'upoint') {

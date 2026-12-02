@@ -70,6 +70,9 @@
       this.state = 'playing';
       this.paused = false;
       this._lastPlayerHp = null;
+      // ——— research Universal ———
+      this.livesLeft = TS.Profile.researchLvl('u.lives'); // mạng dự phòng
+      this.bonusAlloy = 0; // alloy tích lũy từ UAlloyKill (thắng/thất bại đều nhận)
 
       // dọn sạch mọi entity còn lại (đạn, xác, pickup...)
       for (const e of this.entities.slice()) e.destroy();
@@ -95,6 +98,8 @@
       // ——— xe người chơi: stage 0 tạo mới, stage sau GIỮ nguyên ———
       if (!this.player || this.player.dead) {
         this.player = this.addEntity(new TS.NoviceTank(this, 430, WORLD_H / 2, { hullAngle: 0 }));
+        // research UStartingUpgrade: điểm nâng cấp miễn phí đầu trận
+        this.player.upgradePoints += TS.Profile.researchLvl('u.start.up');
       }
 
       // ——— xe địch của stage ———
@@ -125,6 +130,11 @@
       ];
       for (const [x, y] of crates) this.addEntity(new TS.BreakableProp(this, x, y, 54, 54, { hp: 35 }));
 
+      // research UStartingGold: vàng khởi đầu mỗi stage
+      if (this.player) {
+        this.player.gold += 40 * TS.Profile.researchLvl('u.start.gold');
+      }
+
       this._refreshStageTag();
     }
 
@@ -134,6 +144,16 @@
         if (!e.dead) e.takeDamage(99999, null);
       }
       this.enemies = [];
+      // ——— research Universal: hồi phục qua stage ———
+      const p = this.player, rl = (k) => TS.Profile.researchLvl(k);
+      if (p && !p.dead) {
+        const hpR = rl('u.hp.replenish');
+        if (hpR > 0 && p.hp < p.maxHp) {
+          p.hp = Math.min(p.maxHp, Math.round(p.hp + p.maxHp * 0.25 * hpR));
+        }
+        const shR = rl('u.shield.replenish');
+        if (shR > 0 && Math.random() < 0.2 * shR) p.setShielding(p.shieldCount + 1);
+      }
       const next = this.stageIndex + 1;
       if (next >= this.level.stageCount()) {
         this._end(true);
@@ -456,6 +476,10 @@
         if (source && source.owner && source.owner.isPlayer && source.turretId) {
           this.battleStats.kills[source.turretId] = (this.battleStats.kills[source.turretId] || 0) + 1;
         }
+        // ——— research Universal: thưởng theo kill ———
+        const rl = (k) => TS.Profile.researchLvl(k);
+        this.bonusAlloy += 2 * rl('u.alloy.kill'); // tích lũy, nhận khi trận kết thúc
+        if (this.player) this.player.gold += 2 * rl('u.gold.kill'); // vàng trong trận
       }
     }
 
@@ -474,7 +498,25 @@
     _checkEnd() {
       if (this.state !== 'playing') return;
       if (this.enemyBase.dead) this._onStageCleared();
-      else if (this.playerBase.dead || this.player.dead) this._end(false);
+      else if (this.playerBase.dead) this._end(false);
+      else if (this.player.dead) {
+        // ——— research Universal: mạng dự phòng — còn mạng thì hồi sinh ———
+        if (this.livesLeft > 0) {
+          this.livesLeft--;
+          this._revivePlayer();
+        } else {
+          this._end(false);
+        }
+      }
+    }
+
+    _revivePlayer() {
+      const p = this.player;
+      p.dead = false;
+      p.hp = Math.round(p.maxHp * 0.5);
+      p.el.classList.remove('wrecked', 'moving');
+      if (p.hpBar) p.hpBar.style.opacity = '1';
+      TS.FX.spark(this, p.x, p.y, 1.6);
     }
 
     _end(win) {
@@ -491,10 +533,12 @@
       if (win) {
         const rw = this.level.reward(this.kills);
         const bp = TS.rollBlueprint();
-        // buff hôm nay: level trùng dailyBuff → alloy ×2
+        // buff hôm nay: level trùng dailyBuff → alloy ×2; UAlloyWin: +10%/cấp
         const dbl = TS.Profile.data.dailyBuff &&
           TS.Profile.data.dailyBuff.levelId === this.levelId;
-        const alloyGain = dbl ? rw.alloy * 2 : rw.alloy;
+        const alloyGain = Math.round(
+          rw.alloy * (dbl ? 2 : 1) * (1 + 0.1 * TS.Profile.researchLvl('u.alloy.win'))
+        ) + this.bonusAlloy;
         TS.Profile.grant({
           alloy: alloyGain, materials: rw.materials,
           upgradePoints: rw.upgradePoints, blueprint: bp,
@@ -506,18 +550,30 @@
         body = `
           <div class="stat-line">Thời gian: <b>${fmtTime(this.time)}</b></div>
           <div class="stat-line">Xe địch đã hạ: <b>${this.kills}</b></div>
-          <div class="reward-line">Metal alloy: <b>+${alloyGain}</b>${dbl ? ' <span class="dbl">×2 buff hôm nay!</span>' : ''}</div>
+          <div class="reward-line">Metal alloy: <b>+${alloyGain}</b>${dbl ? ' <span class="dbl">×2 buff hôm nay!</span>' : ''}${this.bonusAlloy ? ` <span class="dbl">(gồm +${this.bonusAlloy} bonus kill)</span>` : ''}</div>
           <div class="reward-line">Materials: <b>+${rw.materials}</b> (stub)</div>
           <div class="reward-line">Upgrade points: <b>+${rw.upgradePoints}</b></div>
           <div class="reward-line">Turret blueprint: <b>${bp}</b></div>
           <div class="reward-line">EXP: <b>+${expGain}</b>${lvlUps ? ` <span class="dbl">LÊN CẤP ${TS.Profile.data.playerLvl}!</span>` : ''}</div>`;
       } else {
+        // ——— thất bại: vẫn nhận thưởng theo tiêu chí kill (UAlloyKill +
+        //     exp theo số xe hạ + quest hôm nay). KHÔNG tính thưởng hoàn
+        //     thành level và các tiêu chí liên quan (materials/upgrade
+        //     points/blueprint/daily buff ×2/exp completion). ———
+        TS.Profile.grant({ alloy: this.bonusAlloy });
+        TS.Profile.addBattleStats(this.battleStats);
+        const expGain = 10 * this.kills;
+        TS.Profile.addExp(expGain);
         body = `
           <div class="stat-line">Thời gian: <b>${fmtTime(this.time)}</b></div>
           <div class="stat-line">Xe địch đã hạ: <b>${this.kills}</b></div>
           <div class="stat-line">${this.playerBase.dead
             ? 'Căn cứ của bạn đã bị phá hủy.'
-            : 'Xe của bạn đã bị phá hủy.'}</div>`;
+            : 'Xe của bạn đã bị phá hủy.'}</div>
+          <div class="reward-title">Thưởng khi thất bại — theo tiêu chí hạ xe (không tính thưởng hoàn thành level)</div>
+          <div class="reward-line">Metal alloy (bonus kill): <b>+${this.bonusAlloy}</b></div>
+          <div class="reward-line">EXP (theo số xe hạ): <b>+${expGain}</b></div>
+          <div class="reward-line">Quest hôm nay: <b>đã cập nhật tiến độ</b></div>`;
       }
       this._showOverlay({
         cls: win ? 'win' : 'lose',

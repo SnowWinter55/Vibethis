@@ -128,6 +128,17 @@
       if (!this.ready || this.tank.dead) return false;
       const s = this.spec, t = this.tank;
       const st = this.computeStats();
+      // ——— research characteristic (chỉ xe người chơi) ———
+      let fireRoll = 0, deepPierceRoll = 0;
+      if (t.isPlayer) {
+        const P = TS.Profile, rl = (k) => P.researchLvl(k);
+        // UPierce.sharp: +4%/cấp dmg mọi đạn; t.dmg.<branch>: +6%/cấp dmg riêng turret đó
+        st.damage *= (1 + 0.04 * rl('u.pierce.sharp')) * (1 + 0.06 * rl('t.dmg.' + s.id));
+        st.crit += 0.05 * rl('u.crit.edge');       // UCrit.edge: +5%/cấp tỉ lệ trọng kích
+        st.critMult += 0.25 * rl('u.crit.dmg');    // UCrit.dmg (node 4): hệ số crit sâu hơn
+        fireRoll = 0.08 * rl('u.crit.fire');       // UCrit.fire: phát thường vẫn có cơ hội hỏa hoạn
+        deepPierceRoll = 0.10 * rl('u.pierce.deep'); // UPierce.deep: phát thường xuyên mục tiêu
+      }
       const n = st.pellets;
 
       // tank người chơi có kho đạn: mỗi pellet tốn 1 viên, hết đạn thì không bắn
@@ -156,6 +167,11 @@
           ricochet = !pierce && st.ricochet > 0 && Math.random() < st.ricochet;
           fireDur = st.fireDur;
           piercedDur = st.piercedDur;
+        } else {
+          // research: phát thường vẫn có cơ hội gắn [Hỏa hoạn] (chỉ turret
+          // đã research fire upgrade) hoặc xuyên mục tiêu
+          if (fireRoll > 0 && st.fireDur > 0 && Math.random() < fireRoll) fireDur = st.fireDur;
+          if (deepPierceRoll > 0 && Math.random() < deepPierceRoll) pierce = true;
         }
         const b = new TS.Bullet(t.scene, t, mx, my, this.angle + spread, {
           damage: dmg,

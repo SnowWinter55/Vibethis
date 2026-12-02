@@ -87,6 +87,22 @@ Entity (div anchor 0x0, transform: translate3d)
 - **Turret blueprint** common/uncommon/rare (70/25/5): rơi khi thắng level —
   là requirement của node research (ưu tiên tiêu common → uncommon → rare).
 - Research node nâng bằng `metal alloy + turret blueprint` hoặc `1 verdict token`.
+- Tree v3: root [1] giữa canvas, 4 nhánh 4 hướng = 4 category:
+  · TOP Tank-up: chain dọc USustain→UPierce→UCrit; node3 hai bên (UHP,
+    UShielding, UDeepPierce, USharpRounds, UCritEdge, UFireEdge) + node4
+    (UShieldingDistributor stub, UArmorBreak stub, UCritDmg).
+  · RIGHT Turrets: chain ngang 3 turret; stub trên; 3 cap ---+--- dưới;
+    node4 dmg riêng turret (UHeavyBore/URapidTune/UPelletPolish).
+  · BOTTOM Universal: UEconomy→UField→UStart; UAlloyWin, UAlloyKill (+node4
+    UGoldPickup, UGoldKill), UHpReplenish, UShieldReplenish (+node4 ULives),
+    UStartingGold, UStartingUpgrade — hook thật vào trận (dmg/crit/fire/
+    pierce chung, gold khởi đầu, điểm nâng đầu trận, hồi phục qua stage,
+    mạng hồi sinh, bonus alloy/kill).
+  · LEFT Specialized: USpecialized + 3 gamemode stub (GMBossHunt /
+    GMSurvival / GMConvoy).
+- Thất bại vẫn nhận thưởng theo tiêu chí kill (UAlloyKill tích lũy + EXP
+  theo số xe hạ + quest hôm nay) — KHÔNG tính thưởng hoàn thành level
+  (materials / upgrade points / blueprint / daily ×2 / exp completion).
 - **Daily**: mỗi ngày random 1 level nhận ×2 alloy (tag EXPLORE) + 1 quest
   (hạ xe / gây dmg theo turret — track từ trận thắng, claim ngay trên tag).
 

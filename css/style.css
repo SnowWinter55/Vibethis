@@ -1509,8 +1509,8 @@ body {
 }
 .rscene-tree {
   position: relative;
-  width: 1500px;
-  height: 800px;
+  width: 1800px;
+  height: 1090px;
   margin: 0 auto;
 }
 .rscene-lines { position: absolute; inset: 0; }
@@ -1680,3 +1680,18 @@ body {
 }
 .rsb-up.verdict i { display: flex; }
 .rsb-up.verdict i svg { width: 18px; height: 18px; }
+
+/* node cấp 4 — nhỏ hơn, tím */
+.rnode-s64 { width: 64px; height: 64px; }
+.rnode-4 { border-color: #6b3f8f; }
+.rnode-4 .nart { color: #d9a0ff; }
+.rnode-4.maxed { border-color: #9b6fd0; }
+.rnode-4.maxed .nart { color: #d9a0ff; }
+
+.reward-title {
+  margin: 10px 0 4px;
+  font-size: 11px;
+  letter-spacing: .14em;
+  color: #5f7355;
+  font-weight: 800;
+}

@@ -1,18 +1,20 @@
 /* ============================================================
-   Scene — RESEARCH TREE (v2).
-   - Node là ô VUÔNG có art SVG; nối bằng đường mạch (SVG).
-   - Layout dạng chain: root [1] — hàng ngang [2]—[2]—[2]…
-     · Nhánh TURRET (phải root): 3 node2 chain ngang; mỗi node2
-       có 1 node3 stub nối DỌC lên trên và 3 node3 cap nối
-       xuống theo ---+--- (tăng trần gold-upgrade trong trận).
-     · Nhánh CHARACTERISTIC (trên root): USustain—UPierce—UCrit
-       chain ngang; USustain có 3 node3 (UHP / UShielding /
-       UDistributor) nối lên theo ---+---; UPierce/UCrit có
-       node3 stub.
-   - Click node → SIDEBAR bên phải: tên, lvl/max, effect hiện
-     tại & kế tiếp, yêu cầu (metal alloy + turret blueprint),
-     nút Nâng + nút Nâng bằng Verdict token (xám khi không có).
-   - Nâng node: alloy + blueprint common→rare, HOẶC 1 verdict.
+   Scene — RESEARCH TREE (v3). Root [1] ở GIỮA canvas, 4 nhánh
+   tỏa 4 hướng = 4 category:
+   - TOP  Tank-up (characteristic): chain dọc USustain → UPierce
+          → UCrit; mỗi node2 có node3 tỏa hai bên (row top);
+          node3 phải kéo tiếp node4 sang phải.
+   - RIGHT Turrets: chain ngang cannon → autocannon → buckshot;
+          mỗi node2 có stub trên + 3 node cap nối xuống theo
+          ---+---; cap giữa kéo node4 (dmg riêng turret) xuống.
+   - BOTTOM Universal: chain dọc UEconomy → UField → UStart;
+          node3 tỏa hai bên (row bottom); node4 kéo ngang/xuống.
+   - LEFT Specialized: chain ngang trái USpecialized; 3 node3
+          gamemode stub (Boss Hunt / Survival / Convoy).
+   Node là ô VUÔNG có art SVG (node4 nhỏ hơn, tím). Click node →
+   sidebar phải: tên, lvl/max, effect hiện tại & kế tiếp, yêu
+   cầu (metal alloy + turret blueprint), nút Nâng + nút Nâng
+   bằng Verdict ×1 (xám khi không sở hữu).
    ============================================================ */
 (function () {
   'use strict';
@@ -30,66 +32,125 @@
     dist: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 9 V4 M12 15 V20 M9 12 H4 M15 12 H20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
     pierce: '<svg viewBox="0 0 24 24"><path d="M4 12 H16" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M14 8 L20 12 L14 16 Z" fill="currentColor"/><rect x="6" y="6" width="3" height="12" rx="1" fill="currentColor" opacity=".55"/></svg>',
     crit: '<svg viewBox="0 0 24 24"><path d="M12 3 L14 9.5 L21 10 L16 14.3 L17.7 21 L12 17.2 L6.3 21 L8 14.3 L3 10 L10 9.5 Z" fill="currentColor"/></svg>',
+    star: '<svg viewBox="0 0 24 24"><path d="M12 2 L14.4 8 L21 8.6 L16 13 L17.6 20 L12 16.4 L6.4 20 L8 13 L3 8.6 L9.6 8 Z" fill="currentColor"/></svg>',
     quest: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg>',
     alloy: '<svg viewBox="0 0 24 24"><path d="M12 3 L20 8 V16 L12 21 L4 16 V8 Z" fill="currentColor" opacity=".9"/></svg>',
     bp: '<svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2" fill="currentColor"/><path d="M9 9 H15 M9 12.5 H15 M9 16 H12.5" stroke="#0b0f0b" stroke-width="1.8" stroke-linecap="round"/></svg>',
     verdict: '<svg viewBox="0 0 24 24"><path d="M12 2 L15 8 L21.5 8.8 L16.7 13.4 L18 20 L12 16.6 L6 20 L7.3 13.4 L2.5 8.8 L9 8 Z" fill="currentColor"/></svg>',
+    coin: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="currentColor"/><circle cx="12" cy="12" r="5.5" fill="none" stroke="#0b0f0b" stroke-width="1.6"/><path d="M12 8.5 V15.5 M9.8 10.2 H13.4 A1.6 1.6 0 0 1 13.4 13.4 H10.6 A1.6 1.6 0 0 0 10.6 16.6 H14.6" stroke="#0b0f0b" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>',
   };
   const art = (k) => ART[k] || ART.quest;
 
   /* ---------- dựng node layout mỗi lần mở scene ---------- */
   function buildNodes() {
-    const NODES = [
-      {
-        id: 'root', parent: null, name: 'Novice Player', art: 'tank', tier: 'root',
-        x: 150, y: 470, maxLvl: 1, lvl: 1,
-        effect: (lvl) => lvl > 0 ? 'Unlock Novice tank — special: Arsenal (mọi turret ally)' : '',
-        effectsAll: ['Unlock Novice tank', 'Dùng được mọi turret ally qua turretList'],
-      },
-      // ——— characteristic chain (TRÊN root) ———
-      { id: 'u.sustain', parent: 'root', name: 'USustain', art: 'heart', tier: '2',
-        x: 520, y: 160, maxLvl: 1, lvl: 1, chain: true,
-        effect: () => 'Nhánh bền vững — mở các node U', effectsAll: ['Mở 3 node U'] },
-      { id: 'u.pierce', parent: 'u.sustain', name: 'UPierce', art: 'pierce', tier: '2',
-        x: 820, y: 160, maxLvl: 1, lvl: 1, chain: true, stubTop: true,
-        effect: () => 'Đạn & xuyên phá chung — sắp ra mắt', effectsAll: ['Sắp ra mắt'] },
-      { id: 'u.crit', parent: 'u.pierce', name: 'UCrit', art: 'crit', tier: '2',
-        x: 1120, y: 160, maxLvl: 1, lvl: 1, chain: true, stubTop: true,
-        effect: () => 'Trọng kích chung — sắp ra mắt', effectsAll: ['Sắp ra mắt'] },
-      { id: 'u.hp', parent: 'u.sustain', name: 'UHP', art: 'heart', tier: '3', stack: 'top',
-        x: 430, y: 45, maxLvl: 10, researchKey: 'u.hp', costBase: 60, costStep: 45,
-        effect: (lvl) => lvl > 0 ? `+${lvl * 3}% HP cơ bản (áp ván mới)` : '+3% HP cơ bản mỗi cấp',
-        effectsAll: ['+3%/cấp HP cơ bản — tối đa +30%'] },
-      { id: 'u.shielding', parent: 'u.sustain', name: 'UShielding', art: 'shield', tier: '3', stack: 'top',
-        x: 520, y: 45, maxLvl: 4, researchKey: 'u.shielding', costBase: 90, costStep: 70,
-        effect: (lvl) => lvl > 0 ? `Nhận ${lvl} chốt chặn (áp ván mới)` : 'Nhận 1 chốt chặn mỗi cấp',
-        effectsAll: ['Chốt chặn chặn đúng 1 lần sát thương vượt ngưỡng'] },
-      { id: 'u.distributor', parent: 'u.sustain', name: 'UShieldingDistributor', art: 'dist', tier: '3 stub', stack: 'top',
-        x: 610, y: 45, stub: true,
-        effect: () => 'Phân bổ vị trí chốt chặn — sắp ra mắt', effectsAll: ['Sắp ra mắt'] },
-      { id: 'u.pierce.c1', parent: 'u.pierce', name: '???', art: 'quest', tier: '3 stub', stack: 'top',
-        x: 820, y: 45, stub: true, effect: () => 'Sắp ra mắt', effectsAll: ['Sắp ra mắt'] },
-      { id: 'u.crit.c1', parent: 'u.crit', name: '???', art: 'quest', tier: '3 stub', stack: 'top',
-        x: 1120, y: 45, stub: true, effect: () => 'Sắp ra mắt', effectsAll: ['Sắp ra mắt'] },
-    ];
+    const NODES = [];
+    const add = (o) => { NODES.push(o); return o; };
 
-    // ——— dải turret (PHẢI root): chain ngang [2]—[2]—[2] ———
+    // ——— ROOT: giữa canvas ———
+    add({
+      id: 'root', parent: null, name: 'Novice Player', art: 'tank', tier: 'root',
+      x: 800, y: 560, maxLvl: 1, lvl: 1,
+      effect: (lvl) => lvl > 0 ? 'Unlock Novice tank — special: Arsenal (mọi turret ally)' : '',
+      effectsAll: ['Unlock Novice tank', 'Dùng được mọi turret ally qua turretList'],
+    });
+
+    /* ==================================================
+       TOP — TANK UP (characteristic): chain dọc lên
+       ================================================== */
+    add({
+      id: 'u.sustain', parent: 'root', dir: 'up', name: 'USustain', art: 'heart', tier: '2',
+      x: 800, y: 420, maxLvl: 1, lvl: 1,
+      effect: () => 'Nhánh bền vững — HP và chốt chặn', effectsAll: ['Mở UHP / UShielding'],
+    });
+    add({
+      id: 'u.pierce', parent: 'u.sustain', dir: 'up', name: 'UPierce', art: 'pierce', tier: '2',
+      x: 800, y: 280, maxLvl: 1, lvl: 1,
+      effect: () => 'Nhánh xuyên phá chung mọi đạn', effectsAll: ['Mở node xuyên phá'],
+    });
+    add({
+      id: 'u.crit', parent: 'u.pierce', dir: 'up', name: 'UCrit', art: 'crit', tier: '2',
+      x: 800, y: 140, maxLvl: 1, lvl: 1,
+      effect: () => 'Nhánh trọng kích chung', effectsAll: ['Mở node trọng kích'],
+    });
+    add({
+      id: 'u.hp', parent: 'u.sustain', row: 'top', name: 'UHP', art: 'heart', tier: '3',
+      x: 690, y: 340, maxLvl: 10, researchKey: 'u.hp', costBase: 60, costStep: 45,
+      effect: (lvl) => lvl > 0 ? `+${lvl * 3}% HP cơ bản (áp ván mới)` : '+3% HP cơ bản mỗi cấp',
+      effectsAll: ['+3%/cấp HP cơ bản — tối đa +30%'],
+    });
+    add({
+      id: 'u.shielding', parent: 'u.sustain', row: 'top', name: 'UShielding', art: 'shield', tier: '3',
+      x: 910, y: 340, maxLvl: 4, researchKey: 'u.shielding', costBase: 90, costStep: 70,
+      effect: (lvl) => lvl > 0 ? `Nhận ${lvl} chốt chặn (áp ván mới)` : 'Nhận 1 chốt chặn mỗi cấp',
+      effectsAll: ['Chốt chặn chặn đúng 1 lần sát thương vượt ngưỡng'],
+    });
+    add({
+      id: 'u.distributor', parent: 'u.shielding', dir: 'right', name: 'UShieldingDistributor', art: 'dist', tier: '4 stub',
+      x: 1020, y: 340, stub: true,
+      effect: () => 'Phân bổ vị trí chốt chặn — sắp ra mắt', effectsAll: ['Sắp ra mắt'],
+    });
+    add({
+      id: 'u.pierce.deep', parent: 'u.pierce', row: 'top', name: 'UDeepPierce', art: 'pierce', tier: '3',
+      x: 690, y: 200, maxLvl: 3, researchKey: 'u.pierce.deep', costBase: 80, costStep: 60,
+      effect: (lvl) => lvl > 0 ? `Phát THƯỜNG có +${lvl * 10}% cơ hội xuyên mục tiêu` : 'Phát thường +10%/cấp cơ hội xuyên',
+      effectsAll: ['Áp mọi turret người chơi — không cần trọng kích'],
+    });
+    add({
+      id: 'u.pierce.sharp', parent: 'u.pierce', row: 'top', name: 'USharpRounds', art: 'star', tier: '3',
+      x: 910, y: 200, maxLvl: 5, researchKey: 'u.pierce.sharp', costBase: 70, costStep: 55,
+      effect: (lvl) => lvl > 0 ? `+${lvl * 4}% sát thương mọi đạn người chơi` : '+4% sát thương đạn chung mỗi cấp',
+      effectsAll: ['Nhân vào mọi turret, mọi phát bắn'],
+    });
+    add({
+      id: 'u.pierce.break', parent: 'u.pierce.sharp', dir: 'right', name: 'UArmorBreak', art: 'quest', tier: '4 stub',
+      x: 1020, y: 200, stub: true,
+      effect: () => 'Đạn bỏ qua % giáp địch — sắp ra mắt', effectsAll: ['Sắp ra mắt'],
+    });
+    add({
+      id: 'u.crit.edge', parent: 'u.crit', row: 'top', name: 'UCritEdge', art: 'crit', tier: '3',
+      x: 690, y: 60, maxLvl: 4, researchKey: 'u.crit.edge', costBase: 90, costStep: 70,
+      effect: (lvl) => lvl > 0 ? `+${lvl * 5}% tỉ lệ trọng kích chung` : '+5% tỉ lệ trọng kích mỗi cấp',
+      effectsAll: ['Cộng vào tỉ lệ crit của mọi turret'],
+    });
+    add({
+      id: 'u.crit.fire', parent: 'u.crit', row: 'top', name: 'UFireEdge', art: 'star', tier: '3',
+      x: 910, y: 60, maxLvl: 4, researchKey: 'u.crit.fire', costBase: 90, costStep: 70,
+      effect: (lvl) => lvl > 0 ? `Phát thường +${lvl * 8}% cơ hội [Hỏa hoạn]` : 'Phát thường +8%/cấp cơ hội hỏa hoạn',
+      effectsAll: ['Chỉ với turret đã research nâng [Hỏa hoạn] trong shop'],
+    });
+    add({
+      id: 'u.crit.dmg', parent: 'u.crit.fire', dir: 'right', name: 'UCritDmg', art: 'star', tier: '4',
+      x: 1020, y: 60, maxLvl: 3, researchKey: 'u.crit.dmg', costBase: 120, costStep: 90,
+      effect: (lvl) => lvl > 0 ? `Hệ số trọng kích ${(2 + 0.25 * lvl).toFixed(2)}× (mặc định 2.0×)` : 'Hệ số trọng kích +0.25 mỗi cấp',
+      effectsAll: ['Sát thương một cú trọng kích của mọi turret'],
+    });
+
+    /* ==================================================
+       RIGHT — TURRETS: chain ngang phải
+       ================================================== */
     const specs = TS.getAllyTurretSpecs();
+    const node4Name = { cannon: 'UHeavyBore', autocannon: 'URapidTune', buckshot: 'UPelletPolish' };
     specs.forEach((spec, idx) => {
-      const x2 = 520 + idx * 300;
-      NODES.push({
-        id: `t.${spec.id}`, parent: idx === 0 ? 'root' : `t.${specs[idx - 1].id}`,
+      const x2 = 1080 + idx * 280;
+      add({
+        id: `t.${spec.id}`, parent: idx === 0 ? 'root' : `t.${specs[idx - 1].id}`, dir: 'right',
         name: spec.name, art: spec.id === 'cannon' ? 'cannon' : spec.id === 'autocannon' ? 'mg' : 'buck',
-        tier: '2', x: x2, y: 470, maxLvl: 1, lvl: 1, chain: true, stubTop: true,
-        effect: () => `Nhánh ${spec.name} — 3 node tăng trần gold-upgrade`,
-        effectsAll: ['Nâng cap trong trận của từng upgrade'],
+        tier: '2', x: x2, y: 560, maxLvl: 1, lvl: 1,
+        effect: () => `Nhánh ${spec.name} — cap trong trận + tinh chỉnh đạn`,
+        effectsAll: ['Nâng trần gold-upgrade của từng upgrade'],
+      });
+      add({
+        id: `s.${spec.id}`, parent: `t.${spec.id}`, row: 'top', name: '???', art: 'quest', tier: '3 stub',
+        x: x2, y: 445, stub: true,
+        effect: () => 'Unlock characteristic / phản ứng sát thương — sắp ra mắt',
+        effectsAll: ['Sắp ra mắt'],
       });
       const defs = TS.TurretUpgrades[spec.id] || [];
       defs.forEach((def, i) => {
-        NODES.push({
-          id: `cap.${spec.id}.${def.id}`, parent: `t.${spec.id}`,
-          name: def.name, art: 'cap', tier: '3', stack: 'bottom', chain: true,
-          x: x2 + (i - 1) * 92, y: 700, maxLvl: def.hardCap - def.softCap,
+        add({
+          id: `cap.${spec.id}.${def.id}`, parent: `t.${spec.id}`, row: 'bottom',
+          name: def.name, art: 'cap', tier: '3',
+          x: x2 + (i - 1) * 95, y: 700, maxLvl: def.hardCap - def.softCap,
           researchKey: `cap.${spec.id}.${def.id}`,
           costBase: 70, costStep: 50,
           effect: (lvl) => lvl > 0
@@ -98,12 +159,115 @@
           effectsAll: [`Mỗi cấp: trần gold-upgrade ${def.name} +1 (tối đa ${def.hardCap})`],
         });
       });
-      NODES.push({
-        id: `s.${spec.id}`, parent: `t.${spec.id}`, name: '???', art: 'quest', tier: '3 stub', stack: 'top',
-        x: x2, y: 300, stub: true,
-        effect: () => 'Unlock characteristic / phản ứng sát thương / cơ chế mới — sắp ra mắt',
-        effectsAll: ['Sắp ra mắt'],
+      // node4: tinh chỉnh sát thương riêng turret — kéo xuống từ cap giữa
+      const midDef = defs[Math.floor(defs.length / 2)] || { id: 'dmg' };
+      add({
+        id: `t.dmg.${spec.id}`, parent: `cap.${spec.id}.${midDef.id}`, dir: 'down',
+        name: node4Name[spec.id] || 'UTune', art: 'star', tier: '4',
+        x: x2, y: 785, maxLvl: 4, researchKey: `t.dmg.${spec.id}`, costBase: 100, costStep: 80,
+        effect: (lvl) => lvl > 0 ? `${spec.name}: +${lvl * 6}% sát thương đạn` : `+6% sát thương đạn ${spec.name} mỗi cấp`,
+        effectsAll: ['Chỉ áp cho turret này — nhân cả trọng kích'],
       });
+    });
+
+    /* ==================================================
+       BOTTOM — UNIVERSAL: chain dọc xuống
+       ================================================== */
+    add({
+      id: 'u.economy', parent: 'root', dir: 'down', name: 'UEconomy', art: 'alloy', tier: '2',
+      x: 800, y: 680, maxLvl: 1, lvl: 1,
+      effect: () => 'Nhánh kinh tế — alloy từ chiến trường', effectsAll: ['Mở node alloy'],
+    });
+    add({
+      id: 'u.alloy.win', parent: 'u.economy', row: 'bottom', name: 'UAlloyWin', art: 'alloy', tier: '3',
+      x: 690, y: 780, maxLvl: 5, researchKey: 'u.alloy.win', costBase: 80, costStep: 60,
+      effect: (lvl) => lvl > 0 ? `Thắng level: +${lvl * 10}% Metal alloy thưởng` : 'Thắng level +10%/cấp Metal alloy',
+      effectsAll: ['Nhân cả daily buff ×2 nếu có'],
+    });
+    add({
+      id: 'u.alloy.kill', parent: 'u.economy', row: 'bottom', name: 'UAlloyKill', art: 'alloy', tier: '3',
+      x: 930, y: 780, maxLvl: 5, researchKey: 'u.alloy.kill', costBase: 80, costStep: 60,
+      effect: (lvl) => lvl > 0 ? `Hạ xe địch: +${lvl * 2} Metal alloy` : 'Hạ xe địch +2 Metal alloy mỗi cấp',
+      effectsAll: ['Nhận cả khi THẤT BẠI (tiêu chí kill)'],
+    });
+    add({
+      id: 'u.gold.pickup', parent: 'u.economy', dir: 'right', name: 'UGoldPickup', art: 'coin', tier: '4',
+      x: 890, y: 680, maxLvl: 5, researchKey: 'u.gold.pickup', costBase: 100, costStep: 70,
+      effect: (lvl) => lvl > 0 ? `Gold nhặt được +${lvl * 10}% giá trị` : 'Gold nhặt được +10%/cấp giá trị',
+      effectsAll: ['Xu từ xe địch / thùng gỗ vỡ'],
+    });
+    add({
+      id: 'u.gold.kill', parent: 'u.alloy.win', dir: 'left', name: 'UGoldKill', art: 'coin', tier: '4',
+      x: 580, y: 780, maxLvl: 5, researchKey: 'u.gold.kill', costBase: 100, costStep: 70,
+      effect: (lvl) => lvl > 0 ? `Hạ xe địch: +${lvl * 2} vàng trong trận` : 'Hạ xe địch +2 vàng mỗi cấp (trong trận)',
+      effectsAll: ['Vàng trận — dùng nâng cấp gold trong shop trận'],
+    });
+    add({
+      id: 'u.field', parent: 'u.economy', dir: 'down', name: 'UField', art: 'heart', tier: '2',
+      x: 800, y: 800, maxLvl: 1, lvl: 1,
+      effect: () => 'Nhánh trụ trận — hồi phục qua stage', effectsAll: ['Mở node hồi phục / mạng'],
+    });
+    add({
+      id: 'u.hp.replenish', parent: 'u.field', row: 'bottom', name: 'UHpReplenish', art: 'heart', tier: '3',
+      x: 690, y: 900, maxLvl: 3, researchKey: 'u.hp.replenish', costBase: 90, costStep: 70,
+      effect: (lvl) => lvl > 0 ? `Qua stage: hồi ${lvl * 25}% HP tối đa cho xe` : 'Qua stage hồi 25% HP mỗi cấp',
+      effectsAll: ['Áp khi base địch stage vừa vỡ, xe còn sống'],
+    });
+    add({
+      id: 'u.shield.replenish', parent: 'u.field', row: 'bottom', name: 'UShieldReplenish', art: 'shield', tier: '3',
+      x: 930, y: 900, maxLvl: 3, researchKey: 'u.shield.replenish', costBase: 90, costStep: 70,
+      effect: (lvl) => lvl > 0 ? `Qua stage: ${lvl * 20}% cơ hội nhận 1 chốt chặn` : 'Qua stage +20%/cấp cơ hội nhận chốt chặn',
+      effectsAll: ['Cộng thêm chốt chặn của UShielding'],
+    });
+    add({
+      id: 'u.lives', parent: 'u.hp.replenish', dir: 'left', name: 'ULives', art: 'tank', tier: '4',
+      x: 580, y: 900, maxLvl: 2, researchKey: 'u.lives', costBase: 130, costStep: 100,
+      effect: (lvl) => lvl > 0 ? `Xe vỡ: hồi sinh ${lvl} lần với 50% HP` : 'Xe vỡ hồi sinh 1 lần mỗi cấp (50% HP)',
+      effectsAll: ['Mỗi trận — căn cứ vỡ vẫn thua ngay'],
+    });
+    add({
+      id: 'u.start', parent: 'u.field', dir: 'down', name: 'UStart', art: 'cap', tier: '2',
+      x: 800, y: 920, maxLvl: 1, lvl: 1,
+      effect: () => 'Nhánh khởi đầu — lợi thế lúc mở trận', effectsAll: ['Mở node starting gold / upgrade'],
+    });
+    add({
+      id: 'u.start.gold', parent: 'u.start', row: 'bottom', name: 'UStartingGold', art: 'coin', tier: '3',
+      x: 690, y: 1020, maxLvl: 3, researchKey: 'u.start.gold', costBase: 70, costStep: 55,
+      effect: (lvl) => lvl > 0 ? `Mỗi stage bắt đầu: +${lvl * 40} vàng` : 'Mỗi stage +40 vàng khởi đầu mỗi cấp',
+      effectsAll: ['Cộng vào vàng trận lúc mở stage'],
+    });
+    add({
+      id: 'u.start.up', parent: 'u.start', row: 'bottom', name: 'UStartingUpgrade', art: 'cap', tier: '3',
+      x: 930, y: 1020, maxLvl: 2, researchKey: 'u.start.up', costBase: 110, costStep: 85,
+      effect: (lvl) => lvl > 0 ? `Mở trận: +${lvl} Điểm nâng cấp miễn phí` : 'Mở trận +1 Điểm nâng cấp mỗi cấp',
+      effectsAll: ['Điểm nâng dùng nâng turret miễn phí 1 lần'],
+    });
+
+    /* ==================================================
+       LEFT — SPECIALIZED / GAMEMODES: chain ngang trái
+       ================================================== */
+    add({
+      id: 'u.specialized', parent: 'root', dir: 'left', name: 'USpecialized', art: 'quest', tier: '2',
+      x: 570, y: 560, maxLvl: 1, lvl: 1,
+      effect: () => 'Nhánh chuyên sâu — chế độ chơi mới', effectsAll: ['Mở 3 gamemode (stub)'],
+    });
+    add({
+      id: 'gm.boss', parent: 'u.specialized', row: 'bottom', name: 'GMBossHunt', art: 'quest', tier: '3 stub',
+      x: 470, y: 680, stub: true,
+      effect: () => 'Chế độ SĂN BOSS — đối đầu 1 boss khủng lồ, không stage — sắp ra mắt',
+      effectsAll: ['Sắp ra mắt'],
+    });
+    add({
+      id: 'gm.survival', parent: 'u.specialized', row: 'bottom', name: 'GMSurvival', art: 'quest', tier: '3 stub',
+      x: 570, y: 680, stub: true,
+      effect: () => 'Chế độ SINH TỒN — wave vô tận, sống càng lâu alloy càng cao — sắp ra mắt',
+      effectsAll: ['Sắp ra mắt'],
+    });
+    add({
+      id: 'gm.convoy', parent: 'u.specialized', row: 'bottom', name: 'GMConvoy', art: 'quest', tier: '3 stub',
+      x: 670, y: 680, stub: true,
+      effect: () => 'Chế độ HỘ TỐNG — bảo vệ xe chở hàng đến đích — sắp ra mắt',
+      effectsAll: ['Sắp ra mắt'],
     });
 
     return NODES;
@@ -143,7 +307,10 @@
     }
 
     _sizeOf(node) {
-      return node.tier === 'root' ? 120 : (node.tier === '2' ? 92 : 72);
+      if (node.tier === 'root') return 120;
+      if (node.tier === '2') return 92;
+      if (node.tier[0] === '4') return 64;
+      return 72;
     }
 
     _renderNodes() {
@@ -156,54 +323,61 @@
         const maxed = !n.stub && lvl >= n.maxLvl;
         const size = this._sizeOf(n);
         const half = size / 2;
+        const t0 = n.tier[0];
 
         // ——— đường nối mạch ———
         if (n.parent) {
           const p = this._node(n.parent);
-          const pHalf = this._sizeOf(p) / 2;
-          const done = maxed || n.tier === '2' || n.tier === 'root';
-          const on = done ? 'on' : '';
-
-          if (n.tier === '3' && n.stack === 'bottom') {
-            // node3 dưới node2: node2 → dọc xuống junction → ngang ---+--- → dọc xuống node3
-            const jy = n.y - 62;
-            lines += `<polyline points="${p.x},${p.y + pHalf} ${p.x},${jy}" class="${on}"/>`;
-            lines += `<polyline points="${n.x},${jy} ${n.x},${n.y - half}" class="${maxed ? 'on' : ''}"/>`;
-            const sibs = this._bottomSiblings(p);
-            if (n === sibs[0]) {
+          const pH = this._sizeOf(p) / 2;
+          if (t0 === '2') {
+            // chain: nối parent → node2 theo hướng dir
+            const seg = {
+              up: `${p.x},${p.y - pH} ${n.x},${n.y + half}`,
+              down: `${p.x},${p.y + pH} ${n.x},${n.y - half}`,
+              right: `${p.x + pH},${p.y} ${n.x - half},${n.y}`,
+              left: `${p.x - pH},${p.y} ${n.x + half},${n.y}`,
+            }[n.dir || 'right'];
+            lines += `<polyline points="${seg}" class="on"/>`;
+          } else if (t0 === '3') {
+            // cụm node3 quanh node2: row 'top' (---+--- đảo) / 'bottom' (---+---)
+            const sibs = this.nodes.filter((s) => s.parent === p.id && s.row === n.row);
+            if (sibs.length > 1 && n === sibs[0]) {
               const x0 = Math.min(...sibs.map((s) => s.x));
               const x1 = Math.max(...sibs.map((s) => s.x));
-              const all = sibs.every((s) => this._lvlOf(s) >= s.maxLvl);
-              lines += `<polyline points="${x0},${jy} ${x1},${jy}" class="${all ? 'on' : ''}"/>`;
-            }
-          } else if (n.tier === '3' && n.stack === 'top') {
-            const sibs = this._topSiblings(p);
-            if (sibs.length > 1) {
-              if (n === sibs[0]) {
-                const x0 = Math.min(...sibs.map((s) => s.x));
-                const x1 = Math.max(...sibs.map((s) => s.x));
-                const all = sibs.every((s) => s.stub || this._lvlOf(s) >= s.maxLvl);
-                lines += `<polyline points="${x0},${n.y + half + 18} ${x1},${n.y + half + 18}" class="${all ? 'on' : ''}"/>`;
-                for (const s of sibs) {
-                  const sOn = s.stub ? '' : (this._lvlOf(s) >= s.maxLvl ? 'on' : '');
-                  lines += `<polyline points="${s.x},${n.y + half + 18} ${s.x},${p.y - pHalf}" class="${sOn}"/>`;
-                }
+              const top = n.row === 'top';
+              const jy = top
+                ? (p.y - pH + n.y + half) / 2
+                : (p.y + pH + n.y - half) / 2;
+              lines += `<polyline points="${p.x},${top ? p.y - pH : p.y + pH} ${p.x},${jy}" class="on"/>`;
+              lines += `<polyline points="${x0},${jy} ${x1},${jy}" class="on"/>`;
+              for (const s of sibs) {
+                const sOn = s.stub ? '' : (this._lvlOf(s) >= s.maxLvl ? 'on' : '');
+                const sh = this._sizeOf(s) / 2;
+                lines += `<polyline points="${s.x},${jy} ${s.x},${top ? s.y + sh : s.y - sh}" class="${sOn}"/>`;
               }
-            } else {
-              lines += `<polyline points="${n.x},${n.y + half} ${n.x},${p.y - pHalf}" class="${n.stub ? '' : 'on'}"/>`;
+            } else if (sibs.length === 1) {
+              const top = n.row === 'top';
+              lines += `<polyline points="${n.x},${top ? n.y + half : n.y - half} ${p.x},${top ? p.y - pH : p.y + pH}" class="on"/>`;
             }
-          } else if (n.tier === '2') {
-            // chain ngang [2]—[2]—[2] (hoặc root → [2] đầu tiên)
-            const x0 = n.parent === 'root' ? p.x + pHalf : p.x + pHalf + 6;
-            lines += `<polyline points="${x0},${n.y} ${n.x - half},${n.y}" class="${on}"/>`;
+          } else {
+            // node4: kéo tiếp từ node3 theo dir
+            const seg = {
+              up: `${p.x},${p.y - pH} ${n.x},${n.y + half}`,
+              down: `${p.x},${p.y + pH} ${n.x},${n.y - half}`,
+              right: `${p.x + pH},${p.y} ${n.x - half},${n.y}`,
+              left: `${p.x - pH},${p.y} ${n.x + half},${n.y}`,
+            }[n.dir || 'right'];
+            const on = n.stub ? '' : (this._lvlOf(n) >= n.maxLvl ? 'on' : '');
+            lines += `<polyline points="${seg}" class="${on}"/>`;
           }
         }
 
         const cls = [
           'rnode',
           'rnode-s' + size,
+          t0 === '2' ? 'rnode-2' : '',
+          t0 === '4' ? 'rnode-4' : '',
           n.tier === 'root' ? 'rnode-root' : '',
-          n.tier === '2' ? 'rnode-2' : '',
           n.tier.includes('stub') ? 'rnode-stub' : '',
           maxed ? 'maxed' : '',
           this.selected === n.id ? 'selected' : '',
@@ -219,8 +393,8 @@
           </div>`;
       }).join('');
 
-      svg.setAttribute('width', '1500');
-      svg.setAttribute('height', '800');
+      svg.setAttribute('width', '1800');
+      svg.setAttribute('height', '1090');
       svg.innerHTML = lines;
 
       if (!this._boundClick) {
@@ -230,13 +404,6 @@
           if (el) this._select(el.dataset.node);
         });
       }
-    }
-
-    _bottomSiblings(p) {
-      return this.nodes.filter((x) => x.parent === p.id && x.stack === 'bottom');
-    }
-    _topSiblings(p) {
-      return this.nodes.filter((x) => x.parent === p.id && x.stack === 'top');
     }
 
     /* ---------- sidebar phải ---------- */
@@ -258,7 +425,7 @@
           ${closeHtml}
           <div class="rsb-art stub">${art(n.art)}</div>
           <h3>${n.name}</h3>
-          <div class="rsb-lvl">Node cấp ${n.tier.includes('3') ? '3' : '2'} — SẮP RA MẮT</div>
+          <div class="rsb-lvl">Node cấp ${n.tier[0]} — SẮP RA MẮT</div>
           <div class="rsb-effects">
             <div class="eff"><span>Nội dung</span>${n.effect(0)}</div>
           </div>`;
