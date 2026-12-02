@@ -1,6 +1,18 @@
 /* ============================================================
    Bullet — đạn. Bay thẳng, tự hủy khi hết life / ra khỏi map /
    chạm tường. Chỉ gây damage cho entity khác team.
+
+   Móc khóa nâng cấp (từ Turret.computeStats):
+   - crit        : đạn trọng kích — damage đã nhân sẵn critMult
+   - pierce      : trọng kích xuyên qua kẻ địch trên quỹ đạo
+                   (mỗi địch chỉ ăn 1 lần; tường/base vẫn chặn)
+   - ricochet    : trọng kích nảy sang hướng khác 1 lần
+                   (đạn ricochet KHÔNG còn khả năng xuyên)
+   - fireDur / piercedDur : crit gắn [Hỏa hoạn] / [Xuyên phá]
+   - explosiveChance/Pct : cannon extra explosive — trúng địch
+                   có cơ hội nổ lan % sát thương trong phạm vi nhỏ
+   - decel/maxRange      : buckshot — bay chậm dần, chết sau khoảng cách
+   - homing              : tên lửa địch tự dẫn về phía player
    ============================================================ */
 (function () {
   'use strict';
@@ -24,8 +36,21 @@
       this.vx = Math.cos(angle) * this.speed;
       this.vy = Math.sin(angle) * this.speed;
 
+      // ——— nâng cấp trọng kích / nổ lan ———
+      this.pierce = !!opts.pierce;
+      this.bounces = opts.ricochet ? 1 : 0;
+      this.hitSet = new Set();
+      this.fireDur = opts.fireDur || 0;
+      this.piercedDur = opts.piercedDur || 0;
+      this.explosiveChance = opts.explosiveChance || 0;
+      this.explosivePct = opts.explosivePct || 0;
+
+      // ——— tên lửa tự dẫn (địch) ———
+      this.homingTurn = opts.homing ? 2.6 : 0;
+      this.homingTarget = opts.homing ? scene.player : null;
+
       const dot = document.createElement('div');
-      dot.className = 'b-dot';
+      dot.className = 'b-dot' + (opts.crit ? ' crit' : '');
       this.el.appendChild(dot);
       this.sync();
     }
@@ -36,6 +61,15 @@
     }
 
     update(dt) {
+      // homing: quay dần đạn về phía player (địch bắn)
+      if (this.homingTurn > 0 && this.homingTarget && !this.homingTarget.dead) {
+        const want = Math.atan2(this.homingTarget.y - this.y, this.homingTarget.x - this.x);
+        const diff = TS.angleDiff(want, this.angle);
+        this.angle += TS.clamp(diff, -this.homingTurn * dt, this.homingTurn * dt);
+        this.vx = Math.cos(this.angle) * this.speed;
+        this.vy = Math.sin(this.angle) * this.speed;
+      }
+
       const step = Math.hypot(this.vx, this.vy) * dt;
       this.x += this.vx * dt;
       this.y += this.vy * dt;
@@ -71,9 +105,37 @@
 
       // 1) chạm mục tiêu khác team (tank, base)
       for (const e of this.scene.attackTargets(this.team)) {
-        if (e.dead) continue;
+        if (e.dead || this.hitSet.has(e)) continue;
         if (Math.hypot(e.x - this.x, e.y - this.y) <= e.radius + this.radius) {
           e.takeDamage(this.damage, this);
+          // crit: gắn [Hỏa hoạn] / [Xuyên phá]
+          if (this.fireDur && e.addStatus) {
+            e.addStatus('fire', { stacks: 1, duration: this.fireDur, source: this.owner });
+          }
+          if (this.piercedDur && e.addStatus) {
+            e.addStatus('pierced', { duration: this.piercedDur });
+          }
+          // cannon extra explosive: cơ hội nổ lan % dmg trong phạm vi nhỏ
+          if (this.explosiveChance > 0 && Math.random() < this.explosiveChance) {
+            this._explodeAoE(e);
+          }
+          // trọng kích xuyên: bay tiếp qua địch (mỗi địch ăn 1 lần)
+          if (this.pierce) {
+            this.hitSet.add(e);
+            TS.FX.spark(this.scene, this.x, this.y, 0.9);
+            continue;
+          }
+          // trọng kích ricochet: nảy sang hướng khác, mất khả năng xuyên
+          if (this.bounces > 0) {
+            this.bounces--;
+            this.pierce = false;
+            this.hitSet.add(e);
+            this.angle += TS.rand(0.6, 1.6) * (Math.random() < 0.5 ? -1 : 1);
+            this.vx = Math.cos(this.angle) * this.speed;
+            this.vy = Math.sin(this.angle) * this.speed;
+            TS.FX.spark(this.scene, this.x, this.y, 1.2);
+            continue;
+          }
           this.dead = true;
           TS.FX.spark(this.scene, this.x, this.y, 1.2);
           return;
@@ -94,6 +156,16 @@
       }
 
       this.sync();
+    }
+
+    _explodeAoE(primary) {
+      TS.FX.explosion(this.scene, this.x, this.y, 0.7);
+      for (const e of this.scene.attackTargets(this.team)) {
+        if (e.dead || e === primary || this.hitSet.has(e)) continue;
+        if (Math.hypot(e.x - this.x, e.y - this.y) <= 60 + e.radius) {
+          e.takeDamage(this.damage * this.explosivePct, this);
+        }
+      }
     }
   };
 })();

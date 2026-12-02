@@ -1,6 +1,13 @@
 /* ============================================================
-   Scene 1 — LevelPlayer: map chiến đấu, thắng khi phá hủy
-   căn cứ địch; thua khi căn cứ mình hoặc xe mình bị phá.
+   Scene — LEVEL PLAYER: đánh theo LEVEL/STAGE.
+   - Level lấy từ menu (TS.game.pendingLevelId / onEnter params).
+   - Mỗi stage: tường/props rebuild + xe địch mới + căn cứ địch
+     mới (máu tăng theo stage). Mục tiêu stage: PHÁ CĂN CỨ ĐỊCH.
+   - Base vỡ → xe địch còn lại nổ theo → banner → stage kế
+     (xe người chơi GIỮ nguyên máu/đạn/đồ/nâng cấp đã mua).
+   - Hết stage cuối: hoàn thành level → thưởng Metal alloy +
+     materials + upgrade points + blueprint (vào TS.Profile).
+   - Thua: xe mình hoặc căn cứ mình vỡ.
    ============================================================ */
 (function () {
   'use strict';
@@ -21,16 +28,25 @@
       this.worldW = WORLD_W;
       this.worldH = WORLD_H;
       this.cam = { x: 0, y: 0 };
-      this.state = 'playing'; // 'playing' | 'won' | 'lost'
+      this.state = 'playing';
       this.paused = false;
       this.kills = 0;
+      this.levelId = null;
+      this.level = null;
+      this.stageIndex = 0;
       this._lastPlayerHp = null;
+    }
+
+    onEnter(params) {
+      const lv = (params && params.levelId) || TS.game.pendingLevelId || 'level1';
+      TS.game.pendingLevelId = null;
+      this._startLevel(lv);
     }
 
     mount(container) {
       super.mount(container);
 
-      // ——— world ———
+      // ——— world (chỉ khung; entity dựng trong _buildStage) ———
       this.world = document.createElement('div');
       this.world.className = 'world';
       const surface = document.createElement('div');
@@ -40,34 +56,47 @@
       this.world.appendChild(surface);
       this.root.appendChild(this.world);
 
-      this._buildLevel();
       this._buildHud();
-      this._updateCamera(0, true);
     }
 
     /* ==================================================
-       Dựng map
+       Level / Stage
        ================================================== */
-    _buildLevel() {
+    _startLevel(levelId) {
+      this.levelId = levelId;
+      this.level = TS.levelById(levelId);
+      this.kills = 0;
+      this.stageIndex = 0;
+      this.state = 'playing';
+      this.paused = false;
+      this._lastPlayerHp = null;
+
+      // dọn sạch mọi entity còn lại (đạn, xác, pickup...)
+      for (const e of this.entities.slice()) e.destroy();
+      this.entities = [];
+      this.player = null;
+
+      this._buildStage(0);
+      this._buildTurretSlots(this.turretWrap);
+      this._updateCamera(0, true);
+    }
+
+    _buildStage(i) {
+      this.stageIndex = i;
+      const stage = this.level.stages[i];
+
       // ——— căn cứ ———
       this.playerBase = this.addEntity(new TS.PlayerBase(this, 210, WORLD_H / 2));
-      this.enemyBase = this.addEntity(new TS.EnemyBase(this, WORLD_W - 210, WORLD_H / 2));
+      this.enemyBase = this.addEntity(new TS.EnemyBase(this, WORLD_W - 210, WORLD_H / 2, { hp: stage.baseHp }));
 
-      // ——— xe người chơi: NoviceTank (3 turret, đổi giữa trận) ———
-      this.player = this.addEntity(new TS.NoviceTank(this, 430, WORLD_H / 2, { hullAngle: 0 }));
+      // ——— xe người chơi: stage 0 tạo mới, stage sau GIỮ nguyên ———
+      if (!this.player || this.player.dead) {
+        this.player = this.addEntity(new TS.NoviceTank(this, 430, WORLD_H / 2, { hullAngle: 0 }));
+      }
 
-      // ——— xe địch ———
-      this.enemies = [
-        this.addEntity(new TS.EnemyTank(this, 1620, 360, {
-          mode: 'guard', anchor: { x: 1620, y: 360 }, preferredDist: 300,
-        })),
-        this.addEntity(new TS.EnemyTank(this, 1620, 940, {
-          mode: 'guard', anchor: { x: 1620, y: 940 }, preferredDist: 300,
-        })),
-        this.addEntity(new TS.EnemyTank(this, 1380, WORLD_H / 2, {
-          mode: 'push', anchor: { x: 1380, y: WORLD_H / 2 }, preferredDist: 480, aggroRange: 560,
-        })),
-      ];
+      // ——— xe địch của stage ———
+      this.enemies = stage.enemies.map((ed) =>
+        TS.spawnEnemy(this, ed.kind, ed.x, ed.y, Object.assign({ anchor: { x: ed.x, y: ed.y } }, ed.opts)));
 
       // ——— tường chắn ———
       const walls = [
@@ -92,6 +121,41 @@
         [600, 500], [600, 800], [950, 650], [1250, 500], [1250, 800], [1450, 650], [1750, 650],
       ];
       for (const [x, y] of crates) this.addEntity(new TS.BreakableProp(this, x, y, 54, 54, { hp: 35 }));
+
+      this._refreshStageTag();
+    }
+
+    // base địch vỡ → nổ nốt xe địch còn sống → sang stage kế / thắng
+    _onStageCleared() {
+      for (const e of this.enemies || []) {
+        if (!e.dead) e.takeDamage(99999, null);
+      }
+      this.enemies = [];
+      const next = this.stageIndex + 1;
+      if (next >= this.level.stageCount()) {
+        this._end(true);
+        return;
+      }
+      this._showStageBanner(next);
+      this._buildStage(next);
+    }
+
+    _refreshStageTag() {
+      if (this.stageTagEl) {
+        this.stageTagEl.textContent =
+          `STAGE ${this.stageIndex + 1}/${this.level.stageCount()} · ${this.level.name.toUpperCase()} — ${this.level.stages[this.stageIndex].title.toUpperCase()}`;
+      }
+    }
+
+    _showStageBanner(i) {
+      if (!this.stageBannerEl) return;
+      const el = this.stageBannerEl;
+      el.innerHTML = `<b>STAGE ${i + 1}/${this.level.stageCount()}</b> — ${this.level.stages[i].title}`;
+      el.classList.remove('show');
+      void el.offsetWidth;
+      el.classList.add('show');
+      clearTimeout(this._bannerT);
+      this._bannerT = setTimeout(() => el.classList.remove('show'), 2200);
     }
 
     solidRects() {
@@ -144,34 +208,27 @@
       right.className = 'hud-top-right';
       right.innerHTML = `
         <div class="hud-box">
-          <div class="hud-label">Căn cứ địch — MỤC TIÊU CHÍNH</div>
+          <div class="hud-label">Căn cứ địch — MỤC TIÊU CỦA STAGE</div>
           <div class="bar"><div class="fill hp-enemy-base"></div></div>
           <div class="hud-value" data-role="hp-enemy-text"></div>
         </div>`;
       hud.appendChild(right);
 
-      // scene tag
-      const tag = document.createElement('div');
-      tag.className = 'scene-tag';
-      tag.textContent = 'SCENE 1 · LEVEL PLAYER — PHÁ HỦY CĂN CỨ ĐỊCH ĐỂ THẮNG';
-      hud.appendChild(tag);
+      // tag stage + level
+      this.stageTagEl = document.createElement('div');
+      this.stageTagEl.className = 'scene-tag';
+      hud.appendChild(this.stageTagEl);
 
-      // ô chọn turret (arsenal của NoviceTank)
-      const twrap = document.createElement('div');
-      twrap.className = 'turrets';
-      this.turretSlots = this.player.turrets.map((t, i) => {
-        const slot = document.createElement('div');
-        slot.className = 'turret-slot';
-        slot.innerHTML = `
-          <div class="slot-head"><span class="key">${i + 1}</span><span class="tname">${t.spec.short}</span></div>
-          <div class="tdesc">${t.spec.desc}</div>
-          <div class="cd"></div>`;
-        slot.addEventListener('mousedown', (e) => e.stopPropagation()); // click đổi pháo không bắn
-        slot.addEventListener('click', () => this.player.selectTurret(i));
-        twrap.appendChild(slot);
-        return { el: slot, cd: slot.querySelector('.cd') };
-      });
-      hud.appendChild(twrap);
+      // banner giữa màn khi sang stage mới
+      this.stageBannerEl = document.createElement('div');
+      this.stageBannerEl.className = 'stage-banner';
+      hud.appendChild(this.stageBannerEl);
+
+      // ô chọn turret (arsenal của NoviceTank — tự gồm turret ally mới)
+      // slots dựng trong _startLevel (player tạo lúc đó)
+      this.turretWrap = document.createElement('div');
+      this.turretWrap.className = 'turrets';
+      hud.appendChild(this.turretWrap);
 
       // hints
       const hints = document.createElement('div');
@@ -234,6 +291,23 @@
 
       this.root.appendChild(hud);
       this.hud = hud;
+    }
+
+    // turret slots: dựng khi player mới (player giữ qua stage)
+    _buildTurretSlots(twrap) {
+      twrap.innerHTML = '';
+      this.turretSlots = this.player.turrets.map((t, i) => {
+        const slot = document.createElement('div');
+        slot.className = 'turret-slot';
+        slot.innerHTML = `
+          <div class="slot-head"><span class="key">${i + 1}</span><span class="tname">${t.spec.short}</span></div>
+          <div class="tdesc">${t.spec.desc}</div>
+          <div class="cd"></div>`;
+        slot.addEventListener('mousedown', (e) => e.stopPropagation());
+        slot.addEventListener('click', () => this.player.selectTurret(i));
+        twrap.appendChild(slot);
+        return { el: slot, cd: slot.querySelector('.cd') };
+      });
     }
 
     _setText(el, s) {
@@ -301,22 +375,29 @@
       const p = this.player, pb = this.playerBase, eb = this.enemyBase, ui = this.ui;
 
       ui.hpPlayerFill.style.width = (p.hp / p.maxHp * 100).toFixed(1) + '%';
-      this._setText(ui.hpPlayerText, `HP xe: ${Math.ceil(p.hp)} / ${p.maxHp}`);
+      this._setText(ui.hpPlayerText, `HP xe: ${Math.ceil(p.hp)} / ${p.maxHp}${p.shieldCount ? ` · Chốt chặn: ${p.shieldMarks.length}/${p.shieldCount}` : ''}`);
       ui.hpBaseFill.style.width = (pb.hp / pb.maxHp * 100).toFixed(1) + '%';
       this._setText(ui.hpBaseText, `HP căn cứ: ${Math.ceil(pb.hp)} / ${pb.maxHp}`);
       ui.hpEnemyFill.style.width = (eb.hp / eb.maxHp * 100).toFixed(1) + '%';
       this._setText(ui.hpEnemyText, `HP căn cứ địch: ${Math.ceil(eb.hp)} / ${eb.maxHp}`);
 
-      // tài nguyên (vàng / đạn) + buff đang chạy
+      // tài nguyên (vàng / đạn / điểm nâng cấp) + buff đang chạy
       const ammoStr = p.ammo <= 0 ? 'HẾT ĐẠN!' : Math.ceil(p.ammo) + ' viên';
-      this._setText(ui.resText, `Vàng: ${p.gold} · Đạn: ${ammoStr}`);
+      this._setText(ui.resText, `Vàng: ${p.gold} · Đạn: ${ammoStr} · Điểm nâng: ${p.upgradePoints}`);
       ui.resText.classList.toggle('no-ammo', p.ammo <= 0);
-      const buffNames = { speed: 'Tăng tốc', rapid: 'Nổ nhanh', shield: 'Khiên', magnet: 'Nam châm' };
+      const buffNames = { speed: 'Tăng tốc', rapid: 'Nổ nhanh', shield: 'Khiên', magnet: 'Nam châm', slow: 'Bị chậm' };
       const buffParts = [];
-      for (const k of ['speed', 'rapid', 'shield', 'magnet']) {
+      for (const k of ['speed', 'rapid', 'shield', 'magnet', 'slow']) {
         if (p.buffs[k] > 0) buffParts.push(`${buffNames[k]} ${Math.ceil(p.buffs[k])}s`);
       }
       this._setText(ui.buffText, buffParts.length ? buffParts.join(' · ') : '—');
+
+      // turret slots: active + cooldown
+      this.turretSlots.forEach((slot, i) => {
+        const t = p.turrets[i];
+        slot.el.classList.toggle('active', i === p.activeTurret);
+        slot.cd.style.height = t.ready ? '0%' : (t.cd / t.spec.cooldown * 100).toFixed(0) + '%';
+      });
 
       // rack đồ dùng: số lượng + trạng thái còn/không còn
       for (const key in this.itemBtns) {
@@ -325,13 +406,6 @@
         def.cnt.textContent = n;
         def.el.classList.toggle('empty', n <= 0);
       }
-
-      // turret slots: active + cooldown
-      this.turretSlots.forEach((slot, i) => {
-        const t = p.turrets[i];
-        slot.el.classList.toggle('active', i === p.activeTurret);
-        slot.cd.style.height = t.ready ? '0%' : (t.cd / t.spec.cooldown * 100).toFixed(0) + '%';
-      });
 
       // nháy viền khi xe trúng đạn
       if (this._lastPlayerHp == null) this._lastPlayerHp = p.hp;
@@ -377,33 +451,62 @@
       }
     }
 
+    // căn cứ địch vỡ: rơi chắc chắn Upgrade Point + vàng
     onBaseDestroyed(base) {
-      if (base.team === 'enemy') this._end(true);
-      else this._end(false);
+      if (base.team === 'enemy') {
+        for (let i = 0; i < 2; i++) {
+          this.spawnPickup(base.x + TS.rand(-50, 50), base.y + TS.rand(-50, 50), 'upoint');
+        }
+        for (let i = 0; i < 3; i++) {
+          this.spawnPickup(base.x + TS.rand(-70, 70), base.y + TS.rand(-70, 70), 'coin', 20);
+        }
+      }
     }
 
     _checkEnd() {
       if (this.state !== 'playing') return;
-      if (this.enemyBase.dead) this._end(true);
+      if (this.enemyBase.dead) this._onStageCleared();
       else if (this.playerBase.dead || this.player.dead) this._end(false);
     }
 
     _end(win) {
       if (this.state !== 'playing') return;
       this.state = win ? 'won' : 'lost';
+
+      // hoàn thành level → thưởng vào hồ sơ (metal alloy + materials
+      // + upgrade points + blueprint random common/uncommon/rare)
+      let body;
+      const backBtns = [
+        { label: 'Về menu chính', primary: true, onClick: () => this.game.sm.switchTo('menu') },
+        { label: 'Chơi lại', onClick: () => this.game.sm.switchTo('levelPlayer', { levelId: this.levelId }) },
+      ];
+      if (win) {
+        const rw = this.level.reward(this.kills);
+        const bp = TS.rollBlueprint();
+        TS.Profile.grant({
+          alloy: rw.alloy, materials: rw.materials,
+          upgradePoints: rw.upgradePoints, blueprint: bp,
+        });
+        body = `
+          <div class="stat-line">Thời gian: <b>${fmtTime(this.time)}</b></div>
+          <div class="stat-line">Xe địch đã hạ: <b>${this.kills}</b></div>
+          <div class="reward-line">Metal alloy: <b>+${rw.alloy}</b></div>
+          <div class="reward-line">Materials: <b>+${rw.materials}</b> (stub)</div>
+          <div class="reward-line">Upgrade points: <b>+${rw.upgradePoints}</b></div>
+          <div class="reward-line">Turret blueprint: <b>${bp}</b></div>`;
+      } else {
+        body = `
+          <div class="stat-line">Thời gian: <b>${fmtTime(this.time)}</b></div>
+          <div class="stat-line">Xe địch đã hạ: <b>${this.kills}</b></div>
+          <div class="stat-line">${this.playerBase.dead
+            ? 'Căn cứ của bạn đã bị phá hủy.'
+            : 'Xe của bạn đã bị phá hủy.'}</div>`;
+      }
       this._showOverlay({
         cls: win ? 'win' : 'lose',
-        title: win ? 'CHIẾN THẮNG!' : 'THẤT BẠI',
-        body: `
-          <div class="stat-line">Thời gian: <b>${fmtTime(this.time)}</b></div>
-          <div class="stat-line">Xe địch đã hạ: <b>${this.kills} / ${this.enemies.length}</b></div>
-          <div class="stat-line">${win
-            ? 'Căn cứ địch đã bị san phẳng.'
-            : (this.playerBase.dead ? 'Căn cứ của bạn đã bị phá hủy.' : 'Xe của bạn đã bị phá hủy.')}</div>`,
-        buttons: [
-          { label: 'Chơi lại', primary: true, onClick: () => this.game.sm.switchTo('levelPlayer') },
-          { label: 'Sang Scene 2 (stub)', onClick: () => this.game.sm.switchTo('stub2') },
-        ],
+        title: win ? 'HOÀN THÀNH LEVEL!' : 'THẤT BẠI',
+        body,
+        buttons: backBtns,
       });
     }
 
@@ -418,7 +521,10 @@
         cls: '',
         title: 'TẠM DỪNG',
         body: 'Nhấn <b>Esc</b> hoặc nút bên dưới để tiếp tục.',
-        buttons: [{ label: 'Tiếp tục', primary: true, onClick: () => this._togglePause() }],
+        buttons: [
+          { label: 'Tiếp tục', primary: true, onClick: () => this._togglePause() },
+          { label: 'Về menu chính', onClick: () => this.game.sm.switchTo('menu') },
+        ],
       });
     }
 

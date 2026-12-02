@@ -25,6 +25,14 @@
       this.isPlayer = false;
       this.keepOnDeath = true; // để lại xác trên map
 
+      // ——— trạng thái & phòng thủ ———
+      // fire   : [Hỏa hoạn] — stacks tầng, tick mỗi (1/stacks)s, dmg 30×stacks
+      // pierced: [Xuyên phá] — nhận +4% sát thương
+      this.statuses = { fire: null, pierced: null };
+      // Chốt chặn (Shielding): các ngưỡng HP, mỗi chốt chặn đúng 1 lần
+      this.shieldCount = 0;
+      this.shieldMarks = []; // sắp GIẢM dần
+
       // hull DOM (xoay riêng, hpbar nằm ngoài nên không bị xoay theo)
       this.hull = document.createElement('div');
       this.hull.className = 'hull';
@@ -42,6 +50,109 @@
     }
 
     get turret() { return this.turrets[this.activeTurret]; }
+
+    /* ——— "special" của mỗi tank instance ———
+       Tank thường chỉ có 1 turret; special() là kỹ năng riêng của
+       từng class tank (Novice override: turretList — dùng được mọi
+       turret ally trong game). */
+    special() { return null; }
+
+    /* ——— Chốt chặn (Shielding) ———
+       n chốt phân bố đều theo maxHp (chốt cao nhất trên cùng).
+       Nâng research UShielding → nhiều chốt hơn; "phân bổ vị trí"
+       (UShieldingDistributor) sẽ cho chọn ngưỡng — stub. */
+    setShielding(n) {
+      this.shieldCount = Math.max(0, n | 0);
+      this.shieldMarks = [];
+      for (let k = 1; k <= this.shieldCount; k++) {
+        this.shieldMarks.push(this.maxHp * k / (this.shieldCount + 1));
+      }
+      this.shieldMarks.sort((a, b) => b - a);
+    }
+
+    /* ——— status ———
+       fire   : cộng tầng (tối đa 8), refresh thời gian
+       pierced: refresh thời gian */
+    addStatus(name, { stacks = 1, duration = 0, source = null } = {}) {
+      if (this.dead) return;
+      const s = this.statuses;
+      if (name === 'fire') {
+        if (!s.fire) s.fire = { stacks: 0, t: 0, tickT: 0, source };
+        s.fire.stacks = Math.min(8, s.fire.stacks + stacks);
+        s.fire.t = Math.max(s.fire.t, duration);
+        if (s.fire.tickT <= 0) s.fire.tickT = 1 / s.fire.stacks;
+      } else if (name === 'pierced') {
+        if (!s.pierced) s.pierced = { t: 0 };
+        s.pierced.t = Math.max(s.pierced.t, duration);
+      }
+    }
+
+    _updateStatuses(dt) {
+      if (this.dead) return;
+      const s = this.statuses;
+      if (s.fire) {
+        s.fire.t -= dt;
+        s.fire.tickT -= dt;
+        if (s.fire.tickT <= 0) {
+          // [Hỏa hoạn]: (30 × tầng) sát thương mỗi (1/tầng) giây
+          // — con số 30 là softcap, tank mới có special tăng số này
+          const stacks = s.fire.stacks;
+          s.fire.tickT = 1 / stacks;
+          const src = s.fire.source ? { owner: s.fire.source } : null;
+          this.takeDamage(TS.ShopConfig.fireBase * stacks, src);
+          TS.FX.spark(this.scene, this.x + TS.rand(-16, 16), this.y + TS.rand(-16, 16), 0.8);
+        }
+        if (s.fire.t <= 0 || this.dead) s.fire = null;
+      }
+      if (s.pierced) {
+        s.pierced.t -= dt;
+        if (s.pierced.t <= 0) s.pierced = null;
+      }
+      this.el.classList.toggle('burning', !!s.fire);
+      this.el.classList.toggle('pierced', !!(s.pierced && s.pierced.t > 0));
+    }
+
+    /* ——— sát thương vào: [Xuyên phá] + Chốt chặn ——— */
+    takeDamage(amount, source) {
+      if (this.dead || this.hp == null) return;
+      let dmg = amount;
+      if (this.statuses.pierced) dmg *= 1.04; // [Xuyên phá] +4% (softcap)
+
+      // chốt chặn: duyệt từ ngưỡng cao nhất; mỗi chốt chặn đúng 1 lần
+      while (this.shieldMarks.length && dmg > 0) {
+        const mark = this.shieldMarks[0];
+        if (this.hp > mark) {
+          const toMark = this.hp - mark;
+          if (dmg < toMark) { this.hp -= dmg; dmg = 0; break; }       // chưa chạm ngưỡng
+          if (dmg === toMark) { this.hp = mark; dmg = 0; break; }     // dừng đúng ngưỡng → giữ chốt
+          // vượt xuống dưới ngưỡng: clamp về ngưỡng, phần dư vô hiệu, tiêu chốt
+          this.hp = mark;
+          this.shieldMarks.shift();
+          this.shieldCount--;
+          TS.FX.shieldBlock(this.scene, this.x, this.y);
+          TS.FX.floatText(this.scene, this.x, this.y - 30, 'Chặn!', '#8db4ff');
+          dmg = 0;
+          break;
+        }
+        if (this.hp === mark) { // đang đứng ngay tại ngưỡng → vô hiệu toàn phần
+          this.shieldMarks.shift();
+          this.shieldCount--;
+          TS.FX.shieldBlock(this.scene, this.x, this.y);
+          TS.FX.floatText(this.scene, this.x, this.y - 30, 'Chặn!', '#8db4ff');
+          dmg = 0;
+          break;
+        }
+        break; // hp thấp hơn ngưỡng cao nhất → các chốt còn lại thấp hơn hp, bỏ qua
+      }
+
+      if (dmg > 0) {
+        this.hp = Math.max(0, this.hp - dmg);
+        this._syncHp();
+        this.flashHit();
+        if (this.hp <= 0) this.die(source);
+        else if (this.onDamaged) this.onDamaged(dmg, source);
+      }
+    }
 
     _applyActiveTurret() {
       this.turrets.forEach((t, i) => {
@@ -71,6 +182,7 @@
     }
 
     update(dt) {
+      this._updateStatuses(dt);
       for (const t of this.turrets) t.update(dt);
       if (!this.dead) this._collideSolids();
       TS.clampToScene(this.scene, this);
@@ -164,6 +276,13 @@
       }
 
       // ——— điều khiển hull ———
+      this._moveAI(dt, moveGoal, dPlayer, player);
+
+      // ——— ngắm + bắn (subclass override _attackAI để đổi cách đánh) ———
+      if (target && !target.dead) this._attackAI(dt, target);
+    }
+
+    _moveAI(dt, moveGoal, dPlayer, player) {
       if (moveGoal) {
         let gx, gy;
         if (moveGoal === 'back') {
@@ -181,15 +300,14 @@
       } else {
         this.drive(0, 0, dt);
       }
+    }
 
-      // ——— ngắm + bắn ———
-      if (target && !target.dead) {
-        this.turret.aimAt(target.x, target.y);
-        this.turret.angle += TS.rand(-0.05, 0.05); // độ lệch ngẫu nhiên như "run tay"
-        const trueAngle = Math.atan2(target.y - this.y, target.x - this.x);
-        const aimed = Math.abs(TS.angleDiff(this.turret.angle, trueAngle)) < 0.14;
-        if (aimed) this.turret.tryFire();
-      }
+    _attackAI(dt, target) {
+      this.turret.aimAt(target.x, target.y);
+      this.turret.angle += TS.rand(-0.05, 0.05); // độ lệch ngẫu nhiên như "run tay"
+      const trueAngle = Math.atan2(target.y - this.y, target.x - this.x);
+      const aimed = Math.abs(TS.angleDiff(this.turret.angle, trueAngle)) < 0.14;
+      if (aimed) this.turret.tryFire();
     }
   };
 })();

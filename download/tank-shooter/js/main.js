@@ -15,17 +15,19 @@
   const sm = new TS.SceneManager(TS.game, container);
   TS.game.sm = sm;
 
+  sm.register('menu', TS.MenuScene);
+  sm.register('research', TS.ResearchScene);
   sm.register('levelPlayer', TS.LevelPlayerScene);
   sm.register('stub2', TS.StubScene2);
   sm.register('stub3', TS.StubScene3);
   sm.register('stub4', TS.StubScene4);
 
-  // panel dev chuyển scene (4 scene, trong đó 3 stub)
+  // panel dev chuyển scene
   const dev = document.createElement('div');
   dev.className = 'dev-scenes';
   dev.innerHTML =
     '<span class="dev-label">SCENES</span>' +
-    ['levelPlayer', 'stub2', 'stub3', 'stub4']
+    ['menu', 'research', 'levelPlayer', 'stub2']
       .map((n) => `<button data-scene="${n}">${n}</button>`)
       .join('');
   document.body.appendChild(dev);
@@ -34,7 +36,7 @@
     if (btn) { btn.blur(); sm.switchTo(btn.dataset.scene); }
   });
 
-  sm.switchTo('levelPlayer');
+  sm.switchTo('menu');
 
   // ——— vòng lặp chính ———
   let last = performance.now();

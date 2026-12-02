@@ -85,7 +85,7 @@
       super(scene, x, y, w, h, Object.assign({
         cls: 'crate',
         hp: 35,
-        lootTable: { coin: 50, ammo: 30, powerup: 20 },
+        lootTable: { coin: 46, ammo: 26, powerup: 16, upoint: 12 },
       }, opts));
     }
   };
@@ -100,6 +100,7 @@
     shield: { label: () => 'Khiên bật!' },
     repair: { label: () => 'Hồi sửa!' },
     magnet: { label: () => 'Nam châm!' },
+    upoint: { label: () => 'Upgrade Point!' },
   };
 
   TS.Pickup = class Pickup extends TS.Entity {
@@ -156,5 +157,5 @@
   };
 
   // giá trị mặc định theo loại pickup
-  TS.Pickup.defaults = { coin: 15, ammo: 30, speed: 8, rapid: 8, shield: 8, repair: 45, magnet: 38 };
+  TS.Pickup.defaults = { coin: 15, ammo: 30, speed: 8, rapid: 8, shield: 8, repair: 45, magnet: 38, upoint: 1 };
 })();

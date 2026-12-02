@@ -1035,3 +1035,346 @@ body {
 .shop-toggles input { accent-color: #2f9e44; }
 
 .shop-foot { margin-top: 10px; font-size: 11.5px; color: #7d8f78; text-align: center; }
+
+/* ---------- shop: 3 tab (turret / tank / consumable) ---------- */
+
+.shop-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.shop-tab {
+  padding: 7px 18px;
+  border-radius: 8px 8px 0 0;
+  border: 1px solid #263425;
+  border-bottom: none;
+  background: rgba(255, 255, 255, .04);
+  color: #9fb39a;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.shop-tab.active {
+  background: #1c2a1a;
+  color: #ffe08a;
+  border-color: #3c5138;
+}
+
+.shop-group {
+  margin: 12px 0 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  color: #7fe3ff;
+  border-left: 3px solid #2f6b8f;
+  background: rgba(90, 160, 200, .08);
+}
+
+.shop-lvl { color: #7fe3ff; font-weight: 700; font-size: 12px; margin-left: 6px; }
+
+.tank-card { align-items: flex-start; }
+
+/* ---------- tank statuses: cháy / xuyên phá ---------- */
+
+.tank.burning .hull { box-shadow: 0 0 18px 4px rgba(255, 120, 40, .75); animation: burn-flicker .35s steps(2) infinite; }
+.tank.burning .turret .t-base { box-shadow: 0 0 12px 2px rgba(255, 120, 40, .8); }
+
+@keyframes burn-flicker { 50% { filter: brightness(1.35) saturate(1.4); } }
+
+.tank.pierced { outline: 2px dashed rgba(190, 120, 255, .8); outline-offset: 3px; }
+
+/* ---------- turret tesla (địch) ---------- */
+
+.turret.t-tesla .t-barrel {
+  background: linear-gradient(90deg, #5a4f8f 0%, #241f42 85%);
+  box-shadow: 0 0 10px rgba(150, 120, 255, .55), 0 0 0 1px rgba(0, 0, 0, .45);
+}
+.turret.t-tesla .t-base {
+  background: radial-gradient(circle at 35% 30%, #8f7fe0, #2f2854 70%);
+}
+
+/* steamliner: hull to, sơn thép sáng */
+.tank.steamliner .hull { transform: scale(1.25); box-shadow: 0 0 0 3px rgba(255, 160, 60, .35); }
+.tank.steamliner { filter: sepia(.25); }
+
+/* ---------- bẫy (trapper) ---------- */
+
+.trap { z-index: 15; pointer-events: none; }
+.trap .trap-body {
+  position: absolute;
+  left: -12px; top: -12px;
+  width: 24px; height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #6a3d3d, #331d1d 60%, #1a0e0e);
+  border: 2px dashed #b14646;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .55);
+}
+.trap .trap-led {
+  position: absolute;
+  left: -3px; top: -3px;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: #ff3b6b;
+  opacity: .4;
+}
+.trap.armed .trap-led {
+  animation: mine-blink .7s steps(2, start) infinite;
+  box-shadow: 0 0 8px rgba(255, 60, 110, .85);
+}
+
+/* ---------- đạn homing missile + crit ---------- */
+
+.bullet.b-homing .b-dot {
+  left: -3px; top: -4px;
+  width: 16px; height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, rgba(255, 170, 80, .1), rgba(255, 190, 100, .8) 60%, #ffe9c2);
+  box-shadow: 0 0 10px rgba(255, 170, 90, .85);
+}
+
+.bullet .b-dot.crit {
+  transform: scale(1.5);
+  box-shadow: 0 0 14px 4px rgba(255, 240, 150, .9) !important;
+  background: linear-gradient(90deg, rgba(255, 255, 210, .1), rgba(255, 250, 190, .95) 60%, #ffffff) !important;
+}
+
+/* ---------- pickup Upgrade Point ---------- */
+
+.pickup-upoint .body {
+  background: radial-gradient(circle at 40% 35%, #c8f6ff, #37b6d2 60%, #1d7c94);
+  border: 2px solid #15607a;
+}
+.pickup-upoint .body::before { content: "✦"; color: #052a35; }
+
+/* ---------- FX: zap tesla + chốt chặn kích hoạt ---------- */
+
+.fx-zap {
+  position: absolute;
+  left: 0; top: -1.5px;
+  height: 3px;
+  transform-origin: 0 50%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #b9a6ff, #6f5cff 40%, #e8e0ff 70%, rgba(232, 224, 255, 0));
+  box-shadow: 0 0 10px rgba(140, 110, 255, .9);
+  animation: zap-fade .22s ease-out forwards;
+}
+
+@keyframes zap-fade {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+.fx-shield-block {
+  position: absolute;
+  left: -26px; top: -26px;
+  width: 52px; height: 52px;
+  border-radius: 50%;
+  border: 3px solid #8db4ff;
+  animation: shield-pop .45s ease-out forwards;
+}
+
+@keyframes shield-pop {
+  from { transform: scale(.45); opacity: 1; }
+  to { transform: scale(1.25); opacity: 0; }
+}
+
+/* ---------- banner sang stage mới ---------- */
+
+.stage-banner {
+  position: fixed;
+  left: 50%; top: 26%;
+  transform: translate(-50%, -12px);
+  padding: 14px 34px;
+  border-radius: 12px;
+  background: rgba(10, 16, 10, .92);
+  border: 1px solid #3c5138;
+  color: #ffe08a;
+  font-size: 20px;
+  letter-spacing: .1em;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 60;
+  transition: opacity .3s, transform .3s;
+}
+.stage-banner.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* ---------- overlay: dòng thưởng khi hoàn thành level ---------- */
+
+.reward-line { margin: 3px 0; color: #ffd76a; font-size: 15px; }
+
+/* ============================================================
+   MAIN MENU scene
+   ============================================================ */
+
+.menu-scene { background: radial-gradient(1200px 700px at 50% 30%, #142012, #0a0f0a); }
+
+.menu-wrap {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 40px 22px 90px;
+  color: #d7e4d2;
+}
+
+.menu-title h1 {
+  margin: 0;
+  font-size: clamp(2.2rem, 6vw, 3.6rem);
+  letter-spacing: .18em;
+  color: #ffe08a;
+  text-align: center;
+}
+.menu-sub { text-align: center; color: #7d8f78; margin: 8px 0 30px; letter-spacing: .1em; }
+
+.menu-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 16px;
+}
+
+@media (max-width: 900px) { .menu-grid { grid-template-columns: 1fr; } }
+
+.menu-card {
+  background: rgba(255, 255, 255, .035);
+  border: 1px solid #263425;
+  border-radius: 14px;
+  padding: 16px 18px;
+}
+.menu-card h3 { margin: 0 0 12px; font-size: 14px; letter-spacing: .12em; color: #7fe3ff; }
+
+.menu-field { display: block; font-size: 13px; color: #9fb39a; margin-bottom: 12px; }
+.menu-field input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid #3c5138;
+  background: #0c130b;
+  color: #eaf2e6;
+  font-size: 15px;
+  box-sizing: border-box;
+}
+
+.menu-wallet { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 8px 0 14px; }
+.menu-wallet div {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #9fb39a;
+  border-bottom: 1px dashed rgba(255, 255, 255, .08);
+  padding: 4px 0;
+}
+.menu-wallet b { color: #ffd76a; font-variant-numeric: tabular-nums; }
+.menu-wallet .rare b { color: #d9a0ff; }
+
+.menu-item {
+  padding: 10px 12px;
+  border: 1px solid #263425;
+  border-radius: 10px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  background: rgba(255, 255, 255, .03);
+}
+.menu-item b { color: #eaf2e6; font-size: 14px; }
+.menu-item small { display: block; color: #7d8f78; margin-top: 3px; line-height: 1.4; }
+.menu-item.selected { border-color: #2f9e44; background: rgba(47, 158, 68, .1); }
+.menu-item.locked { opacity: .45; cursor: default; }
+
+.menu-actions { display: flex; gap: 14px; justify-content: center; margin-top: 26px; }
+
+.menu-toast {
+  margin-top: 10px;
+  text-align: center;
+  font-size: 12.5px;
+  color: #7fe3ff;
+  opacity: 0;
+  transition: opacity .25s;
+}
+.menu-toast.show { opacity: 1; }
+
+.glow { box-shadow: 0 0 16px rgba(255, 214, 90, .5); }
+
+/* ============================================================
+   RESEARCH scene
+   ============================================================ */
+
+.rscene-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 20px;
+  background: rgba(10, 16, 10, .9);
+  border-bottom: 1px solid #263425;
+  flex-wrap: wrap;
+}
+.rscene-head > div:first-child b { color: #ffe08a; letter-spacing: .12em; font-size: 16px; }
+.rscene-player { margin-left: 12px; color: #9fb39a; font-size: 13px; }
+
+.rscene-viewport {
+  position: absolute;
+  top: 64px; bottom: 96px; left: 0; right: 0;
+  overflow: auto;
+}
+.rscene-tree {
+  position: relative;
+  width: 1600px;
+  height: 1120px;
+  margin: 0 auto;
+}
+
+.rscene-lines { position: absolute; inset: 0; }
+.rscene-lines line { stroke: #3c5138; stroke-width: 2; }
+.rscene-lines line.on { stroke: #2f9e44; }
+
+.rnode {
+  position: absolute;
+  width: 160px;
+  min-height: 80px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 2px solid #3c5138;
+  background: linear-gradient(180deg, #101810, #0a0f0a);
+  cursor: pointer;
+  text-align: center;
+  color: #d7e4d2;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .5);
+}
+.rnode b { font-size: 13px; color: #eaf2e6; display: block; }
+.rnode small { display: block; margin-top: 4px; color: #7d8f78; font-size: 11.5px; }
+.rnode:hover { border-color: #2f9e44; }
+
+.rnode-root { width: 200px; left: -20px; border-color: #ffd76a; box-shadow: 0 0 22px rgba(255, 214, 90, .25); }
+.rnode-root b { color: #ffe08a; font-size: 15px; }
+.rnode-2 { border-color: #2f6b8f; background: linear-gradient(180deg, #0e1620, #0a0f14); }
+.rnode-3 { border-color: #263425; }
+.rnode.maxed { border-color: #2f9e44; }
+.rnode.maxed small { color: #2f9e44; font-weight: 700; }
+.rnode-stub { opacity: .55; border-style: dashed; }
+
+.rscene-detail {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 96px;
+  box-sizing: border-box;
+  padding: 12px 22px;
+  background: rgba(10, 16, 10, .95);
+  border-top: 1px solid #263425;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  color: #d7e4d2;
+  font-size: 13.5px;
+  overflow: hidden;
+}
+.rscene-detail .rd-info { flex: 1; min-width: 0; }
+.rscene-detail .rd-lvl { color: #7fe3ff; font-weight: 700; margin-left: 8px; }
+.rscene-detail p { margin: 6px 0 0; color: #9fb39a; line-height: 1.4; }
+.rscene-detail .rd-buy { display: flex; flex-direction: column; gap: 6px; }
+.rscene-detail .rd-max { color: #2f9e44; }
+.rscene-detail em { color: #7d8f78; }

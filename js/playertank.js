@@ -13,8 +13,11 @@
 
   TS.PlayerTank = class PlayerTank extends TS.Tank {
     constructor(scene, x, y, opts = {}) {
+      // UHP research: +3%/cấp HP cơ bản (tối đa +30%) — áp mỗi lần vào trận
+      const uhp = TS.Profile.researchLvl('u.hp');
+      const baseHp = Math.round(140 * (1 + Math.min(10, uhp) * 0.03));
       super(scene, x, y, 'player', Object.assign({
-        hp: 140,
+        hp: baseHp,
         moveSpeed: 170,
         turnSpeed: 3.0,
       }, opts));
@@ -23,20 +26,28 @@
       // tài nguyên + buff tạm thời + đồ dùng mua trong shop (P)
       this.gold = 0;
       this.ammo = 80;
-      this.buffs = { speed: 0, rapid: 0, shield: 0, magnet: 0 }; // giây còn lại
+      // điểm nâng cấp: 1 điểm = nâng một upgrade turret MIỄN PHÍ 1 lần
+      // (thùng gỗ rơi lẻ tẻ, căn cứ địch vỡ chắc chắn rơi)
+      this.upgradePoints = 0;
+      this.buffs = { speed: 0, rapid: 0, shield: 0, magnet: 0, slow: 0 }; // giây còn lại
       this.items = { mine: 0, shield: 0, speed: 0, magnet: 0, repair: 0 };
+      // UShielding research: 1/2/3/4 chốt chặn phân bố theo maxHp
+      this.setShielding(TS.Profile.researchLvl('u.shielding'));
     }
 
     // trần đạn MỀM — đọc live từ TS.ShopConfig để scene khác đổi được
     get ammoMax() { return TS.ShopConfig.ammoCap; }
 
-    // tốc độ thực có tính buff tăng tốc (+TS.ShopConfig.speedBoost %)
+    // tốc độ thực: buff tăng tốc (+45%) trừ khi bị làm chậm (−40%)
     get effSpeed() {
-      return this.moveSpeed * (1 + (this.buffs.speed > 0 ? TS.ShopConfig.speedBoost : 0));
+      let s = this.moveSpeed;
+      if (this.buffs.speed > 0) s *= 1 + TS.ShopConfig.speedBoost;
+      if (this.buffs.slow > 0) s *= 0.6;
+      return s;
     }
 
     update(dt) {
-      for (const k of ['speed', 'rapid', 'shield', 'magnet']) {
+      for (const k of ['speed', 'rapid', 'shield', 'magnet', 'slow']) {
         if (this.buffs[k] > 0) this.buffs[k] = Math.max(0, this.buffs[k] - dt);
       }
       super.update(dt);
@@ -52,6 +63,10 @@
       if (type === 'coin') {
         this.gold += value;
         return `+${value} vàng`;
+      }
+      if (type === 'upoint') {
+        this.upgradePoints++;
+        return '+1 Điểm nâng cấp';
       }
       if (type === 'ammo') {
         this.ammo = Math.min(this.ammoMax, this.ammo + value);
@@ -138,14 +153,24 @@
   TS.NoviceTank = class NoviceTank extends TS.PlayerTank {
     constructor(scene, x, y, opts = {}) {
       super(scene, x, y, Object.assign({
-        turretSpecs: [
-          TS.TurretSpecs.cannon,
-          TS.TurretSpecs.autocannon,
-          TS.TurretSpecs.buckshot,
-        ],
+        // special của Novice: turretList — MỌI turret ally trong game
+        // (thêm spec mới ally:true là tự vào arsenal)
+        turretSpecs: TS.getAllyTurretSpecs(),
       }, opts));
       this.kind = 'novice';
       this.el.classList.add('novice');
+    }
+
+    /* ——— special của tank instance ———
+       Tank thường chỉ có 1 turret duy nhất. Novice đặc biệt ở
+       turretList: swap thoải mái mọi turret ally (móc khóa qua
+       research sau này), enemy turret không bao giờ vào được. */
+    special() {
+      return {
+        name: 'Arsenal',
+        desc: 'Dùng được mọi turret ally trong game (enemy turret bị chặn)',
+        turretList: this.turrets.map((t) => t.spec),
+      };
     }
 
     handleInput(input, mouseWorld, dt) {

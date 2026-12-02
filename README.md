@@ -10,24 +10,36 @@ không cần server.
 tank-shooter/
 ├── index.html              # điểm vào, khai báo thứ tự load script
 ├── css/
-│   └── style.css           # toàn bộ visual: entity, HUD, fx, overlay
+│   └── style.css           # toàn bộ visual: entity, HUD, fx, overlay, menu, research
 └── js/
     ├── main.js             # bootstrap: input, đăng ký scene, game loop (rAF)
     ├── input.js            # bàn phím + chuột (edge-triggered justPressed)
-    ├── scene.js            # Scene base + SceneManager
+    ├── scene.js            # Scene base + SceneManager (switchTo có params/onEnter)
     ├── entity.js           # Entity base (div anchor, hp bar, damage/die)
-    ├── fx.js               # hiệu ứng nổ/tia lửa (DOM, tự hủy)
-    ├── bullet.js           # class Bullet (sub-entity)
-    ├── turret.js           # class Turret (sub-entity) + bảng TurretSpecs
-    ├── tank.js             # Tank base (1 turret) + EnemyTank (AI)
-    ├── playertank.js       # PlayerTank + NoviceTank (N turret, đổi giữa trận)
+    ├── fx.js               # hiệu ứng nổ/tia lửa/zap/chặn (DOM, tự hủy)
+    ├── currency.js         # TS.Profile: alloy/materials/verdict/upgrade points/
+    │                       #   blueprints/research — persist localStorage
+    ├── upgrades.js         # 9 upgrade turret (soft/hard cap) + mua trong trận
+    ├── levels.js           # TS.Level/TS.Stage + registry level (stage, thưởng)
+    ├── bullet.js           # Bullet: homing, pierce, ricochet, crit, nổ lan, decel
+    ├── turret.js           # Turret (computeStats gom upgrades) + TurretSpecs
+    ├── tank.js             # Tank base (1 turret, statuses, Chốt chặn, special)
+    │                       #   + EnemyTank AI (guard/push, _moveAI/_attackAI)
+    ├── enemytypes.js       # Tesla / Trapper / Homing / Steamliner + Trap + factory
+    ├── playertank.js       # PlayerTank (WASD, items, upgrade points)
+    │                       #   + NoviceTank (special: turretList — mọi turret ally)
     ├── base.js             # Base + PlayerBase + EnemyBase
     ├── wall.js             # vật cản tĩnh (block)
+    ├── prop.js             # đá/thùng gỗ (loot) + Pickup (vàng/đạn/upoint/powerup)
+    ├── shop.js             # TS.ShopConfig (soft caps) + Shop 3 tab
+    ├── mine.js             # mìn (L) — nổ lan khi địch bám vào
     └── scenes/
-        ├── levelPlayer.js  # Scene 1: map chơi thật (2200×1300, camera, HUD)
-        ├── stubScene2.js   # Scene 2 — stub
-        ├── stubScene3.js   # Scene 3 — stub
-        └── stubScene4.js   # Scene 4 — stub
+        ├── menuScene.js       # MAIN MENU: hồ sơ, chọn tank/level, sự kiện hiếm
+        ├── researchScene.js   # RESEARCH TREE (root + nhánh turret + characteristic)
+        ├── levelPlayer.js     # Level/Stage flow: phá base từng stage → thưởng
+        ├── stubScene2.js      # stub
+        ├── stubScene3.js      # stub
+        └── stubScene4.js      # stub
 ```
 
 ## Kiến trúc entity
@@ -35,60 +47,81 @@ tank-shooter/
 ```
 Entity (div anchor 0x0, transform: translate3d)
 ├── Tank (team player/enemy, hull xoay riêng, hp bar không xoay)
-│   ├── Turret ×1..N (xoay độc lập theo góc tuyệt đối world)
-│   │   └── bắn ra Bullet (team-aware, tự hủy)
-│   ├── PlayerTank  — WASD + chuột
-│   │   └── NoviceTank — arsenal 3 turret, switch runtime
-│   └── EnemyTank   — AI: guard / push, giữ khoảng cách, ngắm+bắn
-├── Base (PlayerBase / EnemyBase) — HP lớn, là vật cản + mục tiêu
-└── Wall — chặn tank + đạn
+│   ├── statuses: [Hỏa hoạn] (tick 30×tầng mỗi 1/tầng s) / [Xuyên phá] (+4% dmg nhận)
+│   ├── Chốt chặn (Shielding): n ngưỡng HP, mỗi chốt chặn đúng 1 lần
+│   ├── special(): kỹ năng riêng của từng class tank
+│   ├── Turret ×1..N (xoay độc lập, computeStats() gom upgrades)
+│   │   └── Bullet (team-aware, pierce/ricochet/homing/decel)
+│   ├── PlayerTank  — WASD + chuột + items + upgrade points
+│   │   └── NoviceTank — special: turretList = MỌI turret ally
+│   └── EnemyTank   — AI: guard/push (tesla zap, trapper thả bẫy,
+│                     homing tự dẫn, steamliner lao ngang đâm)
+├── Base (PlayerBase / EnemyBase) — HP lớn, vật cản + mục tiêu stage
+├── Mine (L) / Trap (trapper) — kích nổ theo team
+└── Wall / Prop — chặn tank + đạn; thùng gỗ rơi loot + Upgrade Point
 ```
 
-- Mỗi tank **mặc định 1 turret**; NoviceTank mang **nhiều turret**
-  (Pháo chuẩn / Liên thanh / Tán xạ), chỉ 1 active tại 1 thời điểm,
-  cooldown riêng cho từng khẩu.
-- Đạn chỉ ăn entity **khác team**; bay qua căn cứ cùng team;
-  tường chặn mọi đạn.
-- Tank chết để lại xác (wreck) trên map; base chết nổ 3 bubbly.
+- Tank **mặc định 1 turret duy nhất**; NoviceTank dùng special (turretList)
+  để swap mọi turret **ally** (enemy turret bị chặn). Thêm turret mới:
+  spec mới `ally: true` + defs trong `upgrades.js` → tự vào arsenal + shop +
+  research, không phải sửa Novice.
 
-## Scenes (4)
+## Scenes (6)
 
 | Tên | Trạng thái | Nội dung |
 |---|---|---|
-| `levelPlayer` | ✅ đầy đủ | Map chơi: phá EnemyBase để thắng; thua nếu PlayerBase hoặc xe mình vỡ |
-| `stub2` | stub | chờ định hướng |
-| `stub3` | stub | chờ định hướng |
-| `stub4` | stub | chờ định hướng |
+| `menu` | ✅ đầy đủ | MAIN MENU: tên người chơi, wallet, chọn tank (stub các tank sau), chọn level, nhận thưởng sự kiện hiếm (chốt 7 ngày) |
+| `research` | ✅ phần lõi | RESEARCH TREE: root `Novice Player` (1/1) — nhánh turret bên phải (3 node tăng trần gold-upgrade mỗi turret), characteristic phía trên (USustain thật: UHP/UShielding; UPierce/UCrit + distributor: stub) |
+| `levelPlayer` | ✅ đầy đủ | Level 1 có 3 stage: mỗi stage rebuild map + xe địch mới + base mới (450/550/700 HP); phá base → sang stage kế (giữ nguyên xe mình); hết stage → thưởng alloy/materials/upgrade points/blueprint |
+| `stub2..4` | stub | chờ định hướng |
 
-- Đăng ký scene trong `main.js` (`sm.register(tên, lớp)`).
-- Panel góc phải-dưới (`SCENES`) để nhảy nhanh giữa 4 scene lúc dev.
-- Scene mới: viết lớp kế thừa `TS.Scene`, override `mount/unmount/update`,
-  nếu có map thì gán `this.world/worldW/worldH` và override `solidRects()`.
+## Tiền tệ & research
+
+- **Metal alloy** (thường): nhận khi hoàn thành level —
+  `60 × số stage + 4 × kills` (cân bằng sau).
+- **Materials**: +2 mỗi stage (nguồn stub).
+- **Upgrade point**: thùng gỗ rơi ~12%, căn cứ địch vỡ chắc chắn rơi 2;
+  trong trận 1 điểm = nâng 1 upgrade turret **miễn phí** 1 lần.
+- **Verdict token** (hiếm): sự kiện 7 ngày đăng nhập (nút ở menu, boss để sau);
+  nâng bất kỳ node research mà không cần alloy + materials.
+- **Turret blueprint** common/uncommon/rare (70/25/5): về kho — chưa có
+  công dụng (stub).
+- Research node nâng bằng `alloy + materials` hoặc `1 verdict token`.
+
+## Nâng cấp turret trong trận (shop → tab Turret)
+
+| Turret | Upgrade | Soft cap | Hard cap | Node research mở cap |
+|---|---|---|---|---|
+| Canon | Bullet Dmg +8/10/12 | 3 | 10 | 7 lvl |
+| Canon | Bullet Spd 140→300% | 3 | 5 | 2 lvl |
+| Canon | Extra Explosive (2.5/5/7.5% · 35/40/45%) | 3 | 10 | 7 lvl |
+| MG | Piercing Wrath (crit 30/35/40% · xuyên 40/45/50%) | 3 | 10 | 7 lvl |
+| MG | Piercing Brutal (crit 240/280/320% · ricochet) | 3 | 10 | 7 lvl |
+| MG | Piercing Infernal ([Hỏa hoạn] + [Xuyên phá] khi crit) | 3 | 10 | 7 lvl |
+| Buckshot | Improved Accuracy (−spread, +viên) | 3 | 5 | 2 lvl |
+| Buckshot | Improved Barrel (muzzle & life ×1.3/1.5/1.7) | 3 | 7 | 4 lvl |
+| Buckshot | Improved Madness (+4/9/14 dmg/viên) | 3 | 10 | 7 lvl |
 
 ## Điều khiển (LevelPlayer)
 
 | Phím | Chức năng |
 |---|---|
-| `W A S D` / mũi tên | di chuyển (W lên, S xuống, A trái, D phải — thân xe bám vector di chuyển) |
+| `W A S D` / mũi tên | di chuyển (thân xe bám vector di chuyển) |
 | Chuột | ngắm (turret bám con trỏ) |
 | `Click` / `Space` | bắn |
 | `1 2 3` | chọn nhanh turret |
 | `Q E` / lăn chuột | xoay vòng turret |
-| `P` | cửa hàng (mua đạn / mìn / khiên / tăng tốc / nam châm / hồi sửa, toggle visual cue) |
+| `P` | cửa hàng 3 tab (Turret / Tank / Consumable, toggle visual cue) |
 | `Esc` | tạm dừng |
 | `L` | đặt mìn |
 | `K` / `J` / `H` / `G` | dùng lá chắn / tăng tốc / nam châm / hồi sửa |
 
-Click trực tiếp vào ô pháo ở HUD cũng đổi được (không gây bắn nhầm).
-Các nút tròn dọc mép phải giữa màn hình là rack đồ dùng (click để dùng).
+### Chốt chặn (Shielding)
 
-### Cửa hàng & soft caps
-
-Mọi con số của shop nằm trong `TS.ShopConfig` (`js/shop.js`): trần kho đạn
-300, mỗi loại item mang tối đa 3, khiên/tăng tốc 8s (+45% tốc), nam châm 38s,
-giá từng món, thông số mìn. Đây là các cap **mềm** — scene khác được quyền
-ghi đè trước khi vào trận (VD `TS.ShopConfig.ammoCap = 500`) mà không phải
-sửa shop hay playertank.
+Mỗi chốt là một ngưỡng HP, chặn đúng 1 lần: dmg vượt **xuống dưới** ngưỡng →
+clamp về ngưỡng + phần dư vô hiệu + chốt hy sinh; dmg dừng **đúng tại**
+ngưỡng → chốt giữ; đứng **ngay tại** ngưỡng → dmg tiếp theo vô hiệu toàn phần.
+Số chốt từ node `UShielding`; phân bổ vị trí (distributor) đang stub.
 
 ## Ghi chú kỹ thuật
 
@@ -97,6 +130,9 @@ sửa shop hay playertank.
 - Node namespace: mọi class gắn vào `window.TS` (classic scripts, chạy
   được cả khi mở `file://` — không dùng ES module để tránh CORS).
 - Thứ tự load script trong `index.html` là bắt buộc (class `extends`
-  evaluate lúc load).
+  evaluate lúc load). `currency.js` load sớm để `TS.Profile` sẵn sàng.
+- Profile persist localStorage (`ts_profile_v2`).
 - Collision: circle-circle (tank/bullet/base), circle-AABB (tank/wall),
   có tách cặp tank chồng nhau mỗi frame.
+- Scene transition truyền dữ liệu qua `sm.switchTo(name, params)` +
+  `onEnter(params)` (VD chọn level từ menu).
