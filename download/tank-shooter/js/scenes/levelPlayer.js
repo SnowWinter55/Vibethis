@@ -178,8 +178,32 @@
       hints.className = 'hints';
       hints.innerHTML = `
         <kbd>W A S D</kbd> lái xe &nbsp;·&nbsp; <kbd>Chuột</kbd> ngắm &nbsp;·&nbsp; <kbd>Click / Space</kbd> bắn<br>
-        <kbd>1 2 3</kbd> / <kbd>Q E</kbd> / lăn chuột — đổi pháo &nbsp;·&nbsp; <kbd>P</kbd> tạm dừng`;
+        <kbd>1 2 3</kbd> / <kbd>Q E</kbd> — đổi pháo &nbsp;·&nbsp; <kbd>P</kbd> cửa hàng &nbsp;·&nbsp; <kbd>Esc</kbd> tạm dừng<br>
+        <kbd>L</kbd> mìn &nbsp;·&nbsp; <kbd>K</kbd> khiên &nbsp;·&nbsp; <kbd>J</kbd> tăng tốc &nbsp;·&nbsp; <kbd>H</kbd> nam châm &nbsp;·&nbsp; <kbd>G</kbd> hồi sửa`;
       hud.appendChild(hints);
+
+      // rack đồ dùng — nút tròn dọc mép phải giữa màn hình
+      const rack = document.createElement('div');
+      rack.className = 'item-rack';
+      this.itemBtns = {};
+      const ITEM_DEFS = [
+        ['mine', 'L', 'Mìn — nổ lan khi địch bám vào'],
+        ['shield', 'K', 'Lá chắn — giảm 55% sát thương'],
+        ['speed', 'J', 'Tăng tốc — +45% tốc chạy'],
+        ['magnet', 'H', 'Nam châm — hút item trên đất'],
+        ['repair', 'G', 'Hồi sửa — hồi HP tức thì'],
+      ];
+      for (const [key, hotkey, tip] of ITEM_DEFS) {
+        const btn = document.createElement('button');
+        btn.className = 'item-btn item-' + key;
+        btn.title = `${tip} (${hotkey})`;
+        btn.innerHTML = `<span class="ico"></span><span class="cnt">0</span><span class="hk">${hotkey}</span>`;
+        btn.addEventListener('mousedown', (e) => e.stopPropagation());
+        btn.addEventListener('click', () => this.player.useItem(key));
+        rack.appendChild(btn);
+        this.itemBtns[key] = { el: btn, cnt: btn.querySelector('.cnt') };
+      }
+      hud.appendChild(rack);
 
       // mũi tên chỉ căn cứ địch khi ra khỏi màn hình
       this.arrowEl = document.createElement('div');
@@ -220,7 +244,14 @@
        Vòng update mỗi frame
        ================================================== */
     update(dt) {
-      if (this.game.input.pressed('KeyP') && this.state === 'playing') this._togglePause();
+      // P — cửa hàng; Esc — tạm dừng
+      if (this.state === 'playing') {
+        if (this.game.input.pressed('KeyP')) TS.Shop.toggle();
+        else if (this.game.input.pressed('Escape')) {
+          if (TS.Shop.open) TS.Shop.close();
+          else this._togglePause();
+        }
+      }
       if (this.paused || this.state !== 'playing') return;
 
       // input người chơi trước, rồi mới update entity (đạn, AI, va chạm)
@@ -280,12 +311,20 @@
       const ammoStr = p.ammo <= 0 ? 'HẾT ĐẠN!' : Math.ceil(p.ammo) + ' viên';
       this._setText(ui.resText, `Vàng: ${p.gold} · Đạn: ${ammoStr}`);
       ui.resText.classList.toggle('no-ammo', p.ammo <= 0);
-      const buffNames = { speed: 'Tăng tốc', rapid: 'Nổ nhanh', shield: 'Khiên' };
+      const buffNames = { speed: 'Tăng tốc', rapid: 'Nổ nhanh', shield: 'Khiên', magnet: 'Nam châm' };
       const buffParts = [];
-      for (const k of ['speed', 'rapid', 'shield']) {
+      for (const k of ['speed', 'rapid', 'shield', 'magnet']) {
         if (p.buffs[k] > 0) buffParts.push(`${buffNames[k]} ${Math.ceil(p.buffs[k])}s`);
       }
       this._setText(ui.buffText, buffParts.length ? buffParts.join(' · ') : '—');
+
+      // rack đồ dùng: số lượng + trạng thái còn/không còn
+      for (const key in this.itemBtns) {
+        const def = this.itemBtns[key];
+        const n = p.items[key] || 0;
+        def.cnt.textContent = n;
+        def.el.classList.toggle('empty', n <= 0);
+      }
 
       // turret slots: active + cooldown
       this.turretSlots.forEach((slot, i) => {
@@ -378,7 +417,7 @@
       this._showOverlay({
         cls: '',
         title: 'TẠM DỪNG',
-        body: 'Nhấn <b>P</b> hoặc nút bên dưới để tiếp tục.',
+        body: 'Nhấn <b>Esc</b> hoặc nút bên dưới để tiếp tục.',
         buttons: [{ label: 'Tiếp tục', primary: true, onClick: () => this._togglePause() }],
       });
     }

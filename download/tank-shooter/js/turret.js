@@ -2,6 +2,11 @@
    Turret — sub-entity gắn vào tank. Mỗi tank mặc định có 1
    turret; NoviceTank có nhiều turret (arsenal) và chỉ 1 active.
    Turret lưu góc TUYỆT ĐỐI theo world, xoay độc lập với hull.
+
+   Mỗi attack style có turret + đạn + visual cue RIÊNG:
+   - cannon   : turret pháo dài + lazer ngắm (tắt được trong shop P)
+   - mg       : turret liên thanh có drum + vòng phủ spread
+   - buckshot : turret 2 nòng + vòng phủ spread, đạn decel/maxRange
    ============================================================ */
 (function () {
   'use strict';
@@ -10,24 +15,62 @@
   TS.Turret = class Turret {
     constructor(tank, spec) {
       this.tank = tank;
-      this.spec = spec; // { id, name, short, desc, damage, cooldown, bulletSpeed, spread, pellets, spreadStep, life, barrelLen, barrelW, bulletSize }
+      this.spec = spec;
       this.angle = tank.hullAngle || 0;
       this.cd = 0;
 
       this.el = document.createElement('div');
-      this.el.className = 'turret';
+      this.el.className = 'turret ' + (spec.turretClass || 't-cannon');
 
-      const barrel = document.createElement('div');
-      barrel.className = 't-barrel';
+      // ——— cụm nòng: art khác nhau theo class (CSS ẩn/hiện) ———
+      const art = document.createElement('div');
+      art.className = 't-art';
+      art.innerHTML = `
+        <div class="t-barrel"></div>
+        <div class="t-barrel sub"></div>
+        <div class="t-drum"></div>
+        <div class="t-brake"></div>`;
+
+      const barrel = art.querySelector('.t-barrel');
       barrel.style.width = spec.barrelLen + 'px';
       barrel.style.height = spec.barrelW + 'px';
       barrel.style.marginTop = (-spec.barrelW / 2) + 'px';
 
+      // nòng thứ 2 (buckshot): song song dưới nòng chính
+      const sub = art.querySelector('.t-barrel.sub');
+      sub.style.width = Math.round(spec.barrelLen * 0.85) + 'px';
+      sub.style.height = Math.max(5, spec.barrelW - 3) + 'px';
+      sub.style.marginTop = Math.round(spec.barrelW / 2 + 1) + 'px';
+
+      // drum magazine (liên thanh): hộp đạn tròn dưới nòng
+      const drum = art.querySelector('.t-drum');
+      drum.style.marginTop = Math.round(spec.barrelW / 2 + 2) + 'px';
+
+      // muzzle brake (pháo chuẩn): khối đầu nòng
+      const brake = art.querySelector('.t-brake');
+      brake.style.left = (30 + spec.barrelLen - 8) + 'px';
+
+      // ——— visual cues ———
+      // lazer ngắm (cannon): vệt đỏ chỉ hướng nòng
+      const laser = document.createElement('div');
+      laser.className = 't-laser';
+      laser.style.left = (30 + spec.barrelLen - 2) + 'px';
+
+      // nêm spread (mg / buckshot): gradient mờ dần, cao theo spread
+      const arc = document.createElement('div');
+      arc.className = 't-arc';
+      const arcLen = 220;
+      arc.style.height = Math.round(2 * arcLen * Math.tan(spec.spread || 0)) + 'px';
+
       const base = document.createElement('div');
       base.className = 't-base';
 
-      this.el.appendChild(barrel);
+      this.el.appendChild(art);
+      this.el.appendChild(laser);
+      this.el.appendChild(arc);
       this.el.appendChild(base);
+      this.laserEl = laser;
+      this.arcEl = arc;
       this.sync();
     }
 
@@ -43,6 +86,12 @@
 
     sync() {
       this.el.style.transform = `rotate(${this.angle.toFixed(3)}rad)`;
+      // cue chỉ hiện cho xe người chơi (địch giữ bí mật chiến thuật :))
+      const isPlayer = !!this.tank.isPlayer;
+      this.laserEl.style.display =
+        (isPlayer && this.spec.laser && TS.Settings.laser) ? 'block' : 'none';
+      this.arcEl.style.display =
+        (isPlayer && this.spec.arc && TS.Settings.arcs) ? 'block' : 'none';
     }
 
     tryFire() {
@@ -64,15 +113,19 @@
       const my = t.y + Math.sin(this.angle) * s.barrelLen;
 
       for (let i = 0; i < n; i++) {
-        // tán xạ: dàn đều các pellet; đơn phát: lệch ngẫu nhiên nhẹ
-        const spread = n > 1
-          ? (i - (n - 1) / 2) * (s.spreadStep || 0.14) + TS.rand(-s.spread, s.spread)
+        // buckshot: 4 viên góc NGẪU NHIÊN trong ±spread (không dàn đều);
+        // đơn phát: lệch ngẫu nhiên nhẹ quanh hướng nòng
+        const spread = s.randomSpread
+          ? TS.rand(-s.spread, s.spread)
           : TS.rand(-s.spread, s.spread);
         const b = new TS.Bullet(t.scene, t, mx, my, this.angle + spread, {
           damage: s.damage,
           speed: s.bulletSpeed,
           life: s.life,
           size: s.bulletSize,
+          style: s.style,
+          decel: s.decel,
+          maxRange: s.maxRange,
         });
         t.scene.addEntity(b);
       }
@@ -87,32 +140,41 @@
     }
   };
 
-  /* ---------- bảng thông số turret ---------- */
+  /* ---------- bảng thông số turret ----------
+     style     : loại đạn (quyết định art đạn trong CSS)
+     turretClass: art turret trong CSS
+     laser/arc : visual cue (bật tắt được trong shop)
+     decel/maxRange: buckshot — bay chậm dần đều + chết sau khoảng cách */
   TS.TurretSpecs = {
     // pháo mặc định của tank địch
     enemyGun: {
       id: 'enemyGun', name: 'Pháo địch', short: 'Pháo địch', desc: '',
       damage: 14, cooldown: 1.15, bulletSpeed: 470, spread: 0.06,
       pellets: 1, life: 1.5, barrelLen: 34, barrelW: 9, bulletSize: 4,
+      style: 'cannon', turretClass: 't-cannon',
     },
     // arsenal của NoviceTank (đổi được giữa trận)
     cannon: {
       id: 'cannon', name: 'Pháo chuẩn tắc', short: 'Pháo chuẩn',
-      desc: 'Cân bằng — ổn ở mọi tầm đánh',
+      desc: 'Đạn xuyên một phát — có lazer ngắm chỉ hướng',
       damage: 26, cooldown: 0.55, bulletSpeed: 560, spread: 0.035,
-      pellets: 1, life: 1.4, barrelLen: 36, barrelW: 9, bulletSize: 4.5,
+      pellets: 1, life: 1.4, barrelLen: 38, barrelW: 10, bulletSize: 5,
+      style: 'cannon', turretClass: 't-cannon', laser: true,
     },
     autocannon: {
       id: 'autocannon', name: 'Pháo liên thanh', short: 'Liên thanh',
-      desc: 'Bắn nhanh, áp sát cực hiệu quả',
+      desc: 'Bắn nhanh — vòng vàng hiện vùng spread',
       damage: 9, cooldown: 0.14, bulletSpeed: 640, spread: 0.09,
       pellets: 1, life: 0.9, barrelLen: 30, barrelW: 6, bulletSize: 3,
+      style: 'mg', turretClass: 't-mg', arc: true,
     },
-    scatter: {
-      id: 'scatter', name: 'Pháo tán xạ', short: 'Tán xạ',
-      desc: '4 mảnh/viên — cần bám sát mục tiêu',
-      damage: 11, cooldown: 0.85, bulletSpeed: 470, spread: 0.05,
-      pellets: 4, spreadStep: 0.13, life: 0.55, barrelLen: 26, barrelW: 12, bulletSize: 3.5,
+    buckshot: {
+      id: 'buckshot', name: 'Buckshot', short: 'Buckshot',
+      desc: '4 mảnh random — đầu nòng nhanh, bay chậm dần, hết tầm tự tan',
+      damage: 9, cooldown: 0.8, bulletSpeed: 640, spread: 0.34,
+      pellets: 4, life: 1.2, barrelLen: 26, barrelW: 13, bulletSize: 3.5,
+      style: 'buck', turretClass: 't-buck', arc: true,
+      randomSpread: true, decel: 380, maxRange: 330,
     },
   };
 })();

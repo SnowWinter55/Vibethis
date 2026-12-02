@@ -8,13 +8,19 @@
 
   TS.Bullet = class Bullet extends TS.Entity {
     constructor(scene, owner, x, y, angle, opts = {}) {
-      super(scene, x, y, { cls: `bullet team-${owner.team}`, radius: opts.size || 4 });
+      super(scene, x, y, {
+        cls: `bullet b-${opts.style || 'cannon'} team-${owner.team}`,
+        radius: opts.size || 4,
+      });
       this.owner = owner;
       this.team = owner.team;
       this.angle = angle;
       this.speed = opts.speed || 500;
       this.damage = opts.damage || 10;
       this.life = opts.life || 1.2;
+      this.decel = opts.decel || 0;         // buckshot: chậm dần đều (px/s²)
+      this.maxRange = opts.maxRange || 0;   // buckshot: chết sau khoảng cách (px)
+      this.traveled = 0;
       this.vx = Math.cos(angle) * this.speed;
       this.vy = Math.sin(angle) * this.speed;
 
@@ -30,9 +36,25 @@
     }
 
     update(dt) {
+      const step = Math.hypot(this.vx, this.vy) * dt;
       this.x += this.vx * dt;
       this.y += this.vy * dt;
+      this.traveled += step;
       this.life -= dt;
+
+      // buckshot: giảm tốc đều theo thời gian
+      if (this.decel > 0) {
+        this.speed = Math.max(90, this.speed - this.decel * dt);
+        this.vx = Math.cos(this.angle) * this.speed;
+        this.vy = Math.sin(this.angle) * this.speed;
+      }
+
+      // chết sau một khoảng cách bay (buckshot tự tan biến)
+      if (this.maxRange > 0 && this.traveled >= this.maxRange) {
+        this.dead = true;
+        TS.FX.spark(this.scene, this.x, this.y, 0.5);
+        return;
+      }
 
       if (this.life <= 0) {
         this.dead = true;

@@ -20,18 +20,23 @@
       }, opts));
       this.isPlayer = true;
 
-      // tài nguyên + buff tạm thời
+      // tài nguyên + buff tạm thời + đồ dùng mua trong shop (P)
       this.gold = 0;
       this.ammo = 80;
-      this.ammoMax = 150;
-      this.buffs = { speed: 0, rapid: 0, shield: 0 }; // giây còn lại
+      this.buffs = { speed: 0, rapid: 0, shield: 0, magnet: 0 }; // giây còn lại
+      this.items = { mine: 0, shield: 0, speed: 0, magnet: 0, repair: 0 };
     }
 
-    // tốc độ thực có tính buff tăng tốc
-    get effSpeed() { return this.moveSpeed * (this.buffs.speed > 0 ? 1.6 : 1); }
+    // trần đạn MỀM — đọc live từ TS.ShopConfig để scene khác đổi được
+    get ammoMax() { return TS.ShopConfig.ammoCap; }
+
+    // tốc độ thực có tính buff tăng tốc (+TS.ShopConfig.speedBoost %)
+    get effSpeed() {
+      return this.moveSpeed * (1 + (this.buffs.speed > 0 ? TS.ShopConfig.speedBoost : 0));
+    }
 
     update(dt) {
-      for (const k of ['speed', 'rapid', 'shield']) {
+      for (const k of ['speed', 'rapid', 'shield', 'magnet']) {
         if (this.buffs[k] > 0) this.buffs[k] = Math.max(0, this.buffs[k] - dt);
       }
       super.update(dt);
@@ -42,7 +47,7 @@
       super.takeDamage(amount, source);
     }
 
-    // nhặt pickup — trả về text để floatText hiển thị
+    // nhặt pickup trên đất
     collect(type, value) {
       if (type === 'coin') {
         this.gold += value;
@@ -53,14 +58,53 @@
         return `+${value} đạn`;
       }
       if (type === 'repair') {
-        const healed = Math.min(this.maxHp - this.hp, value);
-        this.hp = Math.min(this.maxHp, this.hp + value);
+        const healed = Math.min(this.maxHp - this.hp, TS.ShopConfig.repairHeal);
+        this.hp = Math.min(this.maxHp, this.hp + TS.ShopConfig.repairHeal);
         this._syncHp();
         return `+${Math.ceil(healed)} HP`;
       }
-      // speed / rapid / shield: kéo dài thời gian buff
-      this.buffs[type] = TS.Pickup.defaults[type];
-      return { speed: 'Tăng tốc!', rapid: 'Nổ nhanh!', shield: 'Khiên bật!' }[type];
+      // speed / rapid / shield / magnet: kéo dài thời gian buff
+      const dur = TS.ShopConfig.durations[type] != null
+        ? TS.ShopConfig.durations[type]
+        : TS.Pickup.defaults[type];
+      this.buffs[type] = dur;
+      return {
+        speed: 'Tăng tốc!', rapid: 'Nổ nhanh!', shield: 'Khiên bật!', magnet: 'Nam châm!',
+      }[type];
+    }
+
+    // dùng đồ đã mua (L/K/J/H/G hoặc nút tròn bên phải màn hình)
+    useItem(type) {
+      if (this.dead) return;
+      if ((this.items[type] || 0) <= 0) return;
+      if (type === 'mine') {
+        if (!this._plantMine()) return;
+      } else if (type === 'shield') {
+        this.buffs.shield = TS.ShopConfig.durations.shield;
+      } else if (type === 'speed') {
+        this.buffs.speed = TS.ShopConfig.durations.speed;
+      } else if (type === 'magnet') {
+        this.buffs.magnet = TS.ShopConfig.durations.magnet;
+      } else if (type === 'repair') {
+        const healed = Math.min(this.maxHp - this.hp, TS.ShopConfig.repairHeal);
+        this.hp = Math.min(this.maxHp, this.hp + TS.ShopConfig.repairHeal);
+        this._syncHp();
+        TS.FX.floatText(this.scene, this.x, this.y - 34, `+${Math.ceil(healed)} HP`, '#9fe894');
+      }
+      this.items[type]--;
+      if (type !== 'repair') {
+        const label = { mine: 'Mìn!', shield: 'Khiên bật!', speed: 'Tăng tốc!', magnet: 'Nam châm!' }[type];
+        TS.FX.floatText(this.scene, this.x, this.y - 34, label);
+      }
+    }
+
+    _plantMine() {
+      const mx = this.x + Math.cos(this.hullAngle) * 46;
+      const my = this.y + Math.sin(this.hullAngle) * 46;
+      const mine = new TS.Mine(this.scene, mx, my);
+      TS.clampToScene(this.scene, mine);
+      this.scene.addEntity(mine);
+      return true;
     }
 
     handleInput(input, mouseWorld, dt) {
@@ -80,10 +124,8 @@
         this.x += vx * this.effSpeed * dt;
         this.y += vy * this.effSpeed * dt;
         this.el.classList.add('moving');
-        // hull xoay mượt về hướng đang di chuyển
-        const want = Math.atan2(vy, vx);
-        const diff = TS.angleDiff(want, this.hullAngle);
-        this.hullAngle += TS.clamp(diff, -this.turnSpeed * dt, this.turnSpeed * dt);
+        // thân xe bám sát vector di chuyển
+        this.hullAngle = Math.atan2(vy, vx);
       } else {
         this.el.classList.remove('moving');
       }
@@ -99,7 +141,7 @@
         turretSpecs: [
           TS.TurretSpecs.cannon,
           TS.TurretSpecs.autocannon,
-          TS.TurretSpecs.scatter,
+          TS.TurretSpecs.buckshot,
         ],
       }, opts));
       this.kind = 'novice';
@@ -118,6 +160,11 @@
       if (input.pressed('KeyE')) this.cycleTurret(1);
       const w = input.consumeWheel();
       if (w) this.cycleTurret(w > 0 ? 1 : -1);
+      // đồ dùng: L mìn · K khiên · J tăng tốc · H nam châm · G hồi sửa
+      const useMap = { KeyL: 'mine', KeyK: 'shield', KeyJ: 'speed', KeyH: 'magnet', KeyG: 'repair' };
+      for (const code in useMap) {
+        if (input.pressed(code)) this.useItem(useMap[code]);
+      }
     }
   };
 })();

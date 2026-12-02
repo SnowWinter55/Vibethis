@@ -69,14 +69,26 @@ Entity (div anchor 0x0, transform: translate3d)
 
 | Phím | Chức năng |
 |---|---|
-| `W A S D` / mũi tên | lái xe (W/S tiến–lùi, A/D quay hull) |
+| `W A S D` / mũi tên | di chuyển (W lên, S xuống, A trái, D phải — thân xe bám vector di chuyển) |
 | Chuột | ngắm (turret bám con trỏ) |
 | `Click` / `Space` | bắn |
 | `1 2 3` | chọn nhanh turret |
 | `Q E` / lăn chuột | xoay vòng turret |
-| `P` | tạm dừng |
+| `P` | cửa hàng (mua đạn / mìn / khiên / tăng tốc / nam châm / hồi sửa, toggle visual cue) |
+| `Esc` | tạm dừng |
+| `L` | đặt mìn |
+| `K` / `J` / `H` / `G` | dùng lá chắn / tăng tốc / nam châm / hồi sửa |
 
 Click trực tiếp vào ô pháo ở HUD cũng đổi được (không gây bắn nhầm).
+Các nút tròn dọc mép phải giữa màn hình là rack đồ dùng (click để dùng).
+
+### Cửa hàng & soft caps
+
+Mọi con số của shop nằm trong `TS.ShopConfig` (`js/shop.js`): trần kho đạn
+300, mỗi loại item mang tối đa 3, khiên/tăng tốc 8s (+45% tốc), nam châm 38s,
+giá từng món, thông số mìn. Đây là các cap **mềm** — scene khác được quyền
+ghi đè trước khi vào trận (VD `TS.ShopConfig.ammoCap = 500`) mà không phải
+sửa shop hay playertank.
 
 ## Ghi chú kỹ thuật
 

@@ -754,3 +754,284 @@ body {
   from { opacity: 1; margin-top: 0; }
   to   { opacity: 0; margin-top: -30px; }
 }
+
+/* ---------- turret: art riêng theo loại pháo ---------- */
+
+.turret .t-art { position: absolute; inset: 0; }
+
+.turret .t-barrel.sub,
+.turret .t-drum,
+.turret .t-brake { display: none; }
+
+/* pháo chuẩn: nòng dài + khối muzzle brake đầu nòng */
+.turret.t-cannon .t-brake {
+  display: block;
+  position: absolute;
+  top: 50%;
+  width: 9px; height: 18px;
+  margin-top: -9px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #5a614f, #23281d);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 0 0 1px rgba(0, 0, 0, .4);
+}
+
+/* liên thanh: nòng mảnh + drum magazine bên dưới */
+.turret.t-mg .t-drum {
+  display: block;
+  position: absolute;
+  left: 32px; top: 50%;
+  width: 15px; height: 19px;
+  border-radius: 3px 3px 7px 7px;
+  background: linear-gradient(160deg, #525a45, #1c2016);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .15), 0 0 0 1px rgba(0, 0, 0, .4);
+}
+
+/* buckshot: nòng thứ 2 song song dưới nòng chính */
+.turret.t-buck .t-barrel.sub {
+  display: block;
+  position: absolute;
+  left: 50%; top: 50%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #3d4433 0%, #1a1e15 85%);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .45);
+}
+
+/* lazer ngắm (cannon) — vệt đỏ mờ dần chỉ hướng nòng */
+.turret .t-laser {
+  display: none;
+  position: absolute;
+  top: 50%;
+  width: 320px; height: 2px;
+  margin-top: -1px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, rgba(255, 80, 55, .8), rgba(255, 80, 55, .25) 55%, rgba(255, 80, 55, 0));
+  pointer-events: none;
+}
+
+/* nêm spread (liên thanh / buckshot) — gradient mờ dần, cao theo góc spread */
+.turret .t-arc {
+  display: none;
+  position: absolute;
+  left: 30px; top: 50%;
+  width: 220px;
+  transform: translateY(-50%);
+  background: linear-gradient(90deg, rgba(255, 214, 90, .32), rgba(255, 214, 90, .14) 55%, rgba(255, 214, 90, 0));
+  clip-path: polygon(0 50%, 100% 0, 100% 100%);
+  pointer-events: none;
+}
+
+/* ---------- đạn riêng từng loại pháo ---------- */
+
+.bullet.b-cannon .b-dot {
+  left: -4px; top: -3px;
+  width: 20px; height: 6px;
+  background: linear-gradient(90deg, rgba(255, 240, 200, 0), rgba(255, 190, 90, .75) 55%, #ffe2a8);
+  box-shadow: 0 0 12px rgba(255, 170, 60, .85);
+}
+
+.bullet.b-mg .b-dot {
+  left: -2px; top: -2px;
+  width: 13px; height: 4px;
+  background: linear-gradient(90deg, rgba(255, 250, 210, 0), rgba(255, 226, 100, .7) 55%, #fff6c9);
+  box-shadow: 0 0 7px rgba(255, 220, 90, .7);
+}
+
+.bullet.b-buck .b-dot {
+  left: -3px; top: -3px;
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #efe9dc, #a29a8c 60%, #5c564c);
+  box-shadow: 0 0 5px rgba(220, 210, 190, .45);
+}
+
+/* ---------- mìn ---------- */
+
+.mine { z-index: 16; pointer-events: none; }
+
+.mine .mine-body {
+  position: absolute;
+  left: -10px; top: -10px;
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #4a5450, #262d29 60%, #151a17);
+  border: 2px solid #10140f;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .55);
+}
+
+.mine .mine-led {
+  position: absolute;
+  left: -3px; top: -3px;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: #ff5a3c;
+  opacity: .45;
+}
+
+.mine.armed .mine-led {
+  animation: mine-blink .8s steps(2, start) infinite;
+  box-shadow: 0 0 8px rgba(255, 90, 60, .85);
+}
+
+@keyframes mine-blink { 50% { opacity: 1; } }
+
+/* ---------- pickup nam châm ---------- */
+
+.pickup-magnet .body {
+  background: radial-gradient(circle at 40% 35%, #f2d6ff, #b14fd2 60%, #7c2f9c);
+  border: 2px solid #63237c;
+  border-radius: 6px;
+}
+.pickup-magnet .body::before { content: "∩"; }
+
+/* ---------- rack đồ dùng: nút tròn mép phải giữa màn hình ---------- */
+
+.item-rack {
+  position: fixed;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  z-index: 45;
+}
+
+.item-btn {
+  width: 46px; height: 46px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, .22);
+  background: rgba(12, 18, 12, .85);
+  cursor: pointer;
+  position: relative;
+  padding: 0;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, .5);
+}
+
+.item-btn:not(.empty):hover { border-color: rgba(255, 255, 255, .55); }
+
+.item-btn .ico {
+  position: absolute; inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1;
+  color: #e8f0e4;
+}
+
+.item-btn .cnt {
+  position: absolute;
+  right: -5px; bottom: -5px;
+  min-width: 18px; height: 18px;
+  border-radius: 9px;
+  background: #2f9e44;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 3px;
+  border: 1px solid rgba(0, 0, 0, .55);
+}
+
+.item-btn .hk {
+  position: absolute;
+  left: 50%; bottom: -17px;
+  transform: translateX(-50%);
+  font-size: 10px;
+  font-weight: 700;
+  color: #9fb39a;
+}
+
+.item-btn.empty { opacity: .35; cursor: default; }
+.item-btn.empty .cnt { background: #444; }
+
+.item-mine .ico { color: #ff9d5c; }
+.item-shield .ico { color: #8db4ff; }
+.item-speed .ico { color: #7fe3ff; }
+.item-magnet .ico { color: #d9a0ff; }
+.item-repair .ico { color: #9fe894; }
+
+/* ---------- cửa hàng (P) ---------- */
+
+.shop-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 8, 5, .72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 90;
+}
+
+.shop-overlay.hidden { display: none; }
+
+.shop-panel {
+  width: min(680px, 92vw);
+  max-height: 86vh;
+  overflow: auto;
+  background: linear-gradient(180deg, #101810, #0a0f0a);
+  border: 1px solid #2c3d2a;
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .7);
+  padding: 18px 20px;
+  color: #d7e4d2;
+}
+
+.shop-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-weight: 800;
+  letter-spacing: .12em;
+  color: #ffe08a;
+  margin-bottom: 12px;
+}
+
+.shop-gold { color: #ffd76a; font-variant-numeric: tabular-nums; letter-spacing: normal; }
+
+.shop-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #263425;
+  border-radius: 10px;
+  margin-bottom: 8px;
+  background: rgba(255, 255, 255, .03);
+}
+
+.shop-row.off { opacity: .55; }
+
+.shop-info { flex: 1; min-width: 0; }
+.shop-info b { display: block; font-size: 14px; color: #eaf2e6; }
+.shop-info small { display: block; margin-top: 2px; color: #9fb39a; font-size: 11.5px; line-height: 1.35; }
+
+.shop-owned { min-width: 44px; text-align: center; color: #cfe0cc; font-size: 13px; font-variant-numeric: tabular-nums; }
+.shop-price { color: #ffd76a; font-size: 13px; font-weight: 700; white-space: nowrap; }
+
+.shop-buy {
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid #3f7cd2;
+  background: #1d3a70;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+.shop-buy:hover:not(:disabled) { background: #2a529b; }
+.shop-buy:disabled { opacity: .45; cursor: default; border-color: #555; background: #222; }
+
+.shop-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 14px 0 6px;
+  font-size: 13px;
+}
+.shop-toggles label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.shop-toggles input { accent-color: #2f9e44; }
+
+.shop-foot { margin-top: 10px; font-size: 11.5px; color: #7d8f78; text-align: center; }

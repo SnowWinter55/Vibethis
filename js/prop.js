@@ -68,7 +68,7 @@
         if (roll <= 0) { type = t; break; }
       }
       if (type === 'powerup') {
-        type = ['speed', 'rapid', 'shield', 'repair'][Math.floor(Math.random() * 4)];
+        type = ['speed', 'rapid', 'shield', 'repair', 'magnet'][Math.floor(Math.random() * 5)];
       }
       this.scene.spawnPickup(this.x, this.y, type);
     }
@@ -99,6 +99,7 @@
     rapid:  { label: () => 'Nổ nhanh!' },
     shield: { label: () => 'Khiên bật!' },
     repair: { label: () => 'Hồi sửa!' },
+    magnet: { label: () => 'Nam châm!' },
   };
 
   TS.Pickup = class Pickup extends TS.Entity {
@@ -134,17 +135,26 @@
       this.el.style.opacity = this.ttl < 3 ? (Math.sin(this.ttl * 9) > 0 ? 1 : 0.3) : '1';
 
       const p = this.scene.player;
-      if (p && !p.dead && this.distTo(p) < p.radius + 18) {
-        p.collect(this.type, this.value || TS.Pickup.defaults[this.type]);
-        TS.FX.spark(this.scene, this.x, this.y, 1.1);
-        TS.FX.floatText(this.scene, this.x, this.y, PICKUP_INFO[this.type].label(this.value || TS.Pickup.defaults[this.type]));
-        this.dead = true;
-        return;
+      if (p && !p.dead) {
+        // buff nam châm: hút item trên đất bay về phía xe
+        const d = this.distTo(p);
+        if (p.buffs && p.buffs.magnet > 0 && d > 1 && d < 300) {
+          const pull = Math.min(230 * dt, d);
+          this.x += (p.x - this.x) / d * pull;
+          this.y += (p.y - this.y) / d * pull;
+        }
+        if (d < p.radius + 18) {
+          p.collect(this.type, this.value || TS.Pickup.defaults[this.type]);
+          TS.FX.spark(this.scene, this.x, this.y, 1.1);
+          TS.FX.floatText(this.scene, this.x, this.y, PICKUP_INFO[this.type].label(this.value || TS.Pickup.defaults[this.type]));
+          this.dead = true;
+          return;
+        }
       }
       this.sync();
     }
   };
 
   // giá trị mặc định theo loại pickup
-  TS.Pickup.defaults = { coin: 15, ammo: 30, speed: 8, rapid: 8, shield: 8, repair: 45 };
+  TS.Pickup.defaults = { coin: 15, ammo: 30, speed: 8, rapid: 8, shield: 8, repair: 45, magnet: 38 };
 })();
